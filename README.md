@@ -97,7 +97,8 @@ inside the cinematic.
 # Chapter 2 - The Paper Village: "The Mystery of the Missing Clock"
 
 Chapter 1 is untouched (pixel-identical frames verified). Chapter 2 is reached from START > CHAPTERS.
-Finishing it unlocks the Chapter 3 button on the chapter screen (Chapter 3 itself is still to come).
+**START** plays Chapter 1 and, once it is finished, asks whether to continue to Chapter 2 (CHAPTERS still lets you pick either chapter directly).
+Finishing Chapter 2 unlocks the Chapter 3 button on the chapter screen (Chapter 3 itself is still to come).
 
 ## Files (`src/chapters/chapter2/`, headers in `include/chapters/chapter2/`)
 | File | Role |
@@ -114,6 +115,12 @@ Finishing it unlocks the Chapter 3 button on the chapter screen (Chapter 3 itsel
 | village_interactions | HUD, gear counter, toast, reward-gear flight, Back to Book, completion panel |
 
 Shared additions: `shared/character_art` (Flick and Pip drawn for both chapters), new audio effects, `Chapter::escape` hook, `game::chapterCompleted`.
+
+## Storybook flow
+Six scenes: A Village Beyond the Forest, The Mystery of the Missing Clock, A Warning from Professor Owl, the three gear pages (windmill, marketplace, fountain), the clock tower's final secret, and the village coming alive. Narrator passages and the original dialogue appear as typewriter pages; a page turn separates the scenes, and each gear's puzzle opens as its own page with its narration. The HUD is minimal (gear counter, hover tag, Back to Book).
+
+## Interactive scenery
+Click flowers (petals, butterflies get excited), trees and bushes (shake, leaves), birds (startle and hop), clouds (pushed along), the sun, lamps, the signpost, houses, the river (ripples), grass, butterflies and every villager.
 
 ## Puzzles
 * **Windmill (Golden Gear):** click each sail to turn its pitch until it lines up with its golden guide.

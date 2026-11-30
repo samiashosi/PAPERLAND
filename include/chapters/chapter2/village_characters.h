@@ -30,6 +30,7 @@ namespace village_chara
     void setMood(int id, int mood, float seconds);
     void bubble(int id, const char* text, float seconds);
     void clearBubbles();
+    bool pokeBird(float x, float y, bool react);        // startle the bird under the mouse
     void moveHero(int dir, float dt);                   // arrow keys: Flick walks, Pip follows
     void celebrate(float amount);                       // 0..1 everybody cheers
     const char* name(int id);

@@ -10,6 +10,8 @@
 #include "chapters/chapter2/village_layout.h"
 #include "chapters/chapter2/village_state.h"
 #include "shared/character_art.h"
+#include "shared/audio.h"
+#include "chapters/chapter2/village_effects.h"
 
 using namespace pl;
 using namespace village;
@@ -27,6 +29,7 @@ struct Char
 static Char g_c[C_COUNT];
 static int  g_speaker = -1;
 static float g_cheer = 0.0f;
+static float g_birdHop[6] = { 0, 0, 0, 0, 0, 0 };
 static float g_t = 0.0f;
 static float g_heroWalk = 0.0f;
 
@@ -100,6 +103,7 @@ void moveHero(int dir, float dt)
 void update(float dt)
 {
     g_t += dt;
+    for (int i = 0; i < 6; i++) if (g_birdHop[i] > 0) g_birdHop[i] -= dt;
     float L_ = life();
     for (int i = 0; i < C_COUNT; i++)
     {
@@ -472,6 +476,8 @@ static void birdShape(float x, float y, float s, int dir, float flap, float pose
     glPopMatrix();
 }
 
+static float g_birdX[6] = { 0, 0, 0, 0, 0, 0 }, g_birdY[6] = { 0, 0, 0, 0, 0, 0 };
+
 void drawBirds()
 {
     struct B { float px, py, cx, cy, rx, ry, sp, ph; };
@@ -489,9 +495,34 @@ void drawBirds()
         int dir = (dirx >= 0) ? 1 : -1;
         float x = lerp(b[i].px, fx, take), y = lerp(b[i].py, fy, take) + (1.0f - take) * 0.0f;
         float flap = std::sin(g_t * (9.0f + i) + i);
+        float hop = g_birdHop[i] > 0 ? 1.0f - g_birdHop[i] / 0.9f : -1.0f;      // 0..1 while startled
+        if (hop >= 0)
+        {
+            y += std::sin(hop * PI) * 34.0f;
+            x += (i % 2 ? -1 : 1) * hop * 10.0f;
+            flap = std::sin(g_t * 34.0f);
+            take = std::max(take, std::sin(hop * PI));
+        }
+        g_birdX[i] = x; g_birdY[i] = y;
         if (take < 0.02f) birdShape(x, y + std::sin(g_t * 1.3f + i) * 0.4f, 1.05f, (i % 2) ? -1 : 1, 0, 0);
         else birdShape(x, y, 1.1f, dir, flap, take);
     }
+}
+
+bool pokeBird(float x, float y, bool react)
+{
+    for (int i = 0; i < 6; i++)
+        if (std::hypot(x - g_birdX[i], y - g_birdY[i]) < 17.0f)
+        {
+            if (react)
+            {
+                g_birdHop[i] = 0.9f;
+                audio::play(audio::SFX_FLAP);
+                village_fx::sparkleBurst(g_birdX[i], g_birdY[i], 8, false);
+            }
+            return true;
+        }
+    return false;
 }
 
 // ------------------------------------------------------------

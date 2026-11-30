@@ -37,14 +37,21 @@ static float g_confT = 0.0f;
 static bool  g_sfxBell = false, g_sfxWhirr = false, g_sfxRestore = false, g_sfxCheer = false, g_sceneEndStarted = false;
 static int   g_hoverTarget = village_obj::T_NONE;
 static int   g_hoverChar = -1;
+static const char* g_hoverLabel = 0;
 static float g_walkT = 0.0f;
+
+// storybook flow: a page turn hides the scene change; the action runs at the middle of the turn
+enum Pend { P_NONE, P_SCENE2, P_SCENE3, P_OPEN_WIND, P_OPEN_MARKET, P_OPEN_FOUNT, P_REPAIR, P_COMPLETE };
+static int  g_pend = P_NONE;
+static bool g_intro[3] = { false, false, false };       // page intro (narration) already read for each gear page
 
 static const char* GEAR_NAME[3] = { "Golden Gear", "Silver Gear", "Crystal Gear" };
 
 static bool interactive()
 {
     const State& s = st();
-    return !village_pz::isOpen() && !village_story::active() && s.phase != C2_RESTORATION && s.phase != C2_COMPLETE &&
+    return !village_pz::isOpen() && !village_story::active() && !village_ui::pageTurning() && g_pend == P_NONE &&
+           s.phase != C2_RESTORATION && s.phase != C2_COMPLETE &&
            s.phase != C2_ARRIVAL && s.phase != C2_CLOCK_INTRODUCTION;
 }
 
@@ -55,6 +62,7 @@ void startChapter2()
     g_tickT = 0; g_confT = 0; g_walkT = 0;
     g_sfxBell = g_sfxWhirr = g_sfxRestore = g_sfxCheer = g_sceneEndStarted = false;
     g_hoverTarget = village_obj::T_NONE; g_hoverChar = -1;
+    g_pend = P_NONE; g_intro[0] = g_intro[1] = g_intro[2] = false;
     seedRandom(2026);
     village_env::init();
     village_obj::init();
@@ -123,20 +131,47 @@ static void afterGearArrived()
 
     char buf[48];
     snprintf(buf, sizeof buf, "%s recovered!   %d / 3", GEAR_NAME[id], gearCount());
-    if (id == GEAR_GOLD && gearCount() == 1)
-        village_story::start(village_story::S_GOLD_FOUND);        // approved Scene 3
-    else if (gearCount() < 3)
-        village_ui::toast(buf, "Keep exploring the village.", 3.5f);
-    else
-        village_ui::toast(buf, "All three gears are together!", 3.0f);
+    if (gearCount() < 3) village_ui::toast(buf, "Keep exploring the village.", 3.5f);
+    else village_ui::toast(buf, "All three gears are together!", 3.0f);
     (void)s;
 }
 
 static void beginClockRepair()
 {
+    g_pend = P_REPAIR;
+    village_ui::startPageTurn();                               // the reader turns to the final page
+}
+
+static void openPage(int pz, int pend)
+{
     State& s = st();
-    s.phase = C2_CLOCK_REPAIR; s.scene = 4;
-    village_story::start(village_story::S_REPAIR_BEGIN);       // approved Scene 4, first line
+    s.phase = C2_PUZZLE_ACTIVE;
+    if (!g_intro[pz]) { g_pend = pend; village_ui::startPageTurn(); }      // first visit: turn the page
+    else village_pz::open((PuzzleId)pz);
+}
+
+// runs when the page turn is half way (the page is blank)
+static void runPending()
+{
+    State& s = st();
+    int p = g_pend; g_pend = P_NONE;
+    switch (p)
+    {
+    case P_SCENE2: s.phase = C2_CLOCK_INTRODUCTION; s.scene = 2; village_story::start(village_story::S_CLOCK_INTRO); break;
+    case P_SCENE3: s.phase = C2_CLOCK_INTRODUCTION; s.scene = 3; village_story::start(village_story::S_OWL); break;
+    case P_OPEN_WIND:   g_intro[0] = true; village_pz::open(PZ_WINDMILL); village_story::start(village_story::S_PAGE_A); break;
+    case P_OPEN_MARKET: g_intro[1] = true; village_pz::open(PZ_MARKET);   village_story::start(village_story::S_PAGE_B); break;
+    case P_OPEN_FOUNT:  g_intro[2] = true; village_pz::open(PZ_FOUNTAIN); village_story::start(village_story::S_PAGE_C); break;
+    case P_REPAIR:
+        s.phase = C2_CLOCK_REPAIR; s.scene = 5;
+        village_pz::open(PZ_CLOCK);
+        village_story::start(village_story::S_REPAIR_BEGIN);
+        break;
+    case P_COMPLETE:
+        s.phase = C2_COMPLETE; g_complete = true; g_completeT = 0;
+        break;
+    default: break;
+    }
 }
 
 static void beginRestoration()
@@ -188,7 +223,7 @@ void updateChapter2()
     // ---- puzzle events ----
     int solved = village_pz::takeSolved();
     if (solved >= 0) handleSolved(solved);
-    if (s.phase == C2_PUZZLE_ACTIVE && !village_pz::isOpen()) s.phase = C2_EXPLORATION;     // closed or solved
+    if (s.phase == C2_PUZZLE_ACTIVE && !village_pz::isOpen() && g_pend == P_NONE && !village_ui::pageTurning()) s.phase = C2_EXPLORATION;     // closed or solved
     if (s.phase == C2_CLOCK_REPAIR && !village_pz::isOpen() && s.openPuzzle != PZ_NONE) s.openPuzzle = PZ_NONE;
     s.openPuzzle = village_pz::isOpen() ? village_pz::current() : PZ_NONE;
 
@@ -199,29 +234,21 @@ void updateChapter2()
     if (s.phase == C2_ARRIVAL && !village_story::active() && s.time > 2.6f && village_story::currentScene() == 0)
         village_story::start(village_story::S_ARRIVAL);
 
+    if (village_ui::takePageTurnMid()) runPending();
+
     int fin = village_story::takeFinished();
-    if (fin == village_story::S_ARRIVAL)
+    if (fin == village_story::S_ARRIVAL) { g_pend = P_SCENE2; village_ui::startPageTurn(); }
+    else if (fin == village_story::S_CLOCK_INTRO) { g_pend = P_SCENE3; village_ui::startPageTurn(); }
+    else if (fin == village_story::S_OWL)
     {
-        s.phase = C2_CLOCK_INTRODUCTION; s.scene = 2;
-        village_story::start(village_story::S_CLOCK_INTRO);
-    }
-    else if (fin == village_story::S_CLOCK_INTRO)
-    {
-        s.phase = C2_EXPLORATION; s.scene = 3; g_idle = 0;
+        s.phase = C2_EXPLORATION; s.scene = 4; g_idle = 0;
         village_ui::toast("Explore the village!", "Click the windmill, the market and the fountain.", 5.0f);
     }
-    else if (fin == village_story::S_REPAIR_BEGIN)
-    {
-        village_pz::open(PZ_CLOCK);                      // the mechanism opens right after the Owl speaks
-    }
-    else if (fin == village_story::S_REPAIR_END)
-    {
-        g_doneT = 2.2f;
-    }
+    else if (fin == village_story::S_ENDING) g_doneT = 1.5f;
 
     // all three gears collected -> Scene 4 (only when nothing else is going on)
     if (s.phase == C2_EXPLORATION && gearCount() == 3 && g_afterGear < 0 && !village_ui::gearFlying() &&
-        !village_story::active() && !village_pz::isOpen())
+        !village_story::active() && !village_pz::isOpen() && !village_ui::pageTurning() && g_pend == P_NONE)
         beginClockRepair();
 
     // ---- restoration sequence (time line) ----
@@ -237,7 +264,7 @@ void updateChapter2()
         {
             g_tickT -= dt;
             if (t > 0.8f && g_tickT <= 0) { g_tickT = 1.0f; audio::play(audio::SFX_TICK); }
-            if (t > 3.4f && !g_sceneEndStarted) { g_sceneEndStarted = true; village_story::start(village_story::S_REPAIR_END); }
+            if (t > 3.4f && !g_sceneEndStarted) { g_sceneEndStarted = true; village_story::start(village_story::S_ENDING); s.scene = 6; }
         }
         if (t > 2.6f)
         {
@@ -248,19 +275,30 @@ void updateChapter2()
     if (g_doneT > 0)
     {
         g_doneT -= dt;
-        if (g_doneT <= 0) { g_doneT = -1; s.phase = C2_COMPLETE; g_complete = true; g_completeT = 0; village_ui::toast("", "", 0.01f); }
+        if (g_doneT <= 0) { g_doneT = -1; g_pend = P_COMPLETE; village_ui::startPageTurn(); village_ui::toast("", "", 0.01f); }
     }
     if (s.phase == C2_COMPLETE) g_completeT += dt;
 
     // ---- hover + cursor + idle hint ----
     g_hoverTarget = village_obj::T_NONE; g_hoverChar = -1;
     bool canClick = interactive();
+    g_hoverLabel = 0;
     if (canClick)
     {
-        g_hoverChar = village_chara::hitTest(mouseX(), mouseY());
-        if (g_hoverChar < 0) g_hoverTarget = (int)village_obj::hitTest(mouseX(), mouseY());
+        float mx = mouseX(), my = mouseY();
+        g_hoverChar = village_chara::hitTest(mx, my);
+        if (g_hoverChar >= 0) g_hoverLabel = village_chara::name(g_hoverChar);
+        else if (village_fx::pokeButterfly(mx, my, false)) g_hoverLabel = "Butterfly";
+        else if (village_chara::pokeBird(mx, my, false)) g_hoverLabel = "Bird";
+        else
+        {
+            g_hoverTarget = (int)village_obj::hitTest(mx, my);
+            if (g_hoverTarget != village_obj::T_NONE) g_hoverLabel = village_obj::label((village_obj::Target)g_hoverTarget);
+            else if (village_obj::houseHit(mx, my) >= 0) g_hoverLabel = "House";
+            else g_hoverLabel = village_env::hover(mx, my);
+        }
     }
-    bool hotspot = (g_hoverChar >= 0) || (g_hoverTarget != village_obj::T_NONE);
+    bool hotspot = g_hoverLabel != 0;
     bool overUi = village_pz::isOpen() || village_story::active() || s.phase == C2_COMPLETE;
     if (overUi) village_ui::setHover(village_pz::isOpen() || s.phase == C2_COMPLETE);
     else village_ui::setHover(hotspot || village_ui::backButtonHit(mouseX(), mouseY()));
@@ -312,23 +350,18 @@ void drawChapter2()
 
     village_chara::drawBirds();
     village_chara::drawAll();
+    village_fx::drawButterflies(s.worldLife);
     village_env::drawForeground();
     village_env::drawStageFrame();
 
-    const char* label = "Paper Village";
-    if (g_hoverChar >= 0) label = village_chara::name(g_hoverChar);
-    else if (g_hoverTarget != village_obj::T_NONE) label = village_obj::label((village_obj::Target)g_hoverTarget);
-    village_ui::drawHUD(label, pl::paused());
+    village_ui::drawHUD(g_hoverLabel, pl::paused());
 
-    if (!village_story::active() && s.phase != C2_COMPLETE)
-        textCentered(500, 62, "Click to explore   |   Space: next   |   P: pause   |   R: replay   |   M: sound   |   Esc: back",
-                     GLUT_BITMAP_HELVETICA_12, Col(0.45f, 0.30f, 0.18f, 0.85f));
-
-    village_story::draw();
     village_pz::draw();
+    village_story::draw();
     village_fx::drawFront();
-    if (s.phase != C2_COMPLETE || true) village_ui::drawBackButton();
+    village_ui::drawBackButton();
     if (s.phase == C2_COMPLETE) village_ui::drawComplete(g_completeT);
+    village_ui::drawPageTurn();
 }
 
 // ------------------------------------------------------------
@@ -361,23 +394,37 @@ static void clickWorld(float x, float y)
         return;
     }
 
+    if (village_fx::pokeButterfly(x, y, true)) { audio::play(audio::SFX_FLUTTER); return; }
+    if (village_chara::pokeBird(x, y, true)) return;
+
     village_obj::Target t = village_obj::hitTest(x, y);
-    if (t == village_obj::T_NONE) return;
+    if (t == village_obj::T_NONE)
+    {
+        int h = village_obj::houseHit(x, y);
+        if (h >= 0)
+        {
+            village_obj::pokeHouse(h);
+            village_fx::particles().mist(village_obj::houseX(h), village_obj::houseTop(h), 6);
+            audio::play(audio::SFX_DOOR);
+        }
+        else village_env::poke(x, y);                 // flowers, trees, clouds, sun, river, grass...
+        return;
+    }
     village_obj::poke(t, x, y);
     audio::play(audio::SFX_CLICK);
 
     switch (t)
     {
     case village_obj::T_WINDMILL:
-        if (!s.puzzleDone[0]) { s.phase = C2_PUZZLE_ACTIVE; village_pz::open(PZ_WINDMILL); }
+        if (!s.puzzleDone[0]) openPage(PZ_WINDMILL, P_OPEN_WIND);
         else village_ui::toast("The windmill is turning again", "", 2.0f);
         break;
     case village_obj::T_FRUIT_STALL:
     case village_obj::T_BASKET:
-        if (!s.puzzleDone[1]) { s.phase = C2_PUZZLE_ACTIVE; village_pz::open(PZ_MARKET); }
+        if (!s.puzzleDone[1]) openPage(PZ_MARKET, P_OPEN_MARKET);
         break;
     case village_obj::T_FOUNTAIN:
-        if (!s.puzzleDone[2]) { s.phase = C2_PUZZLE_ACTIVE; village_pz::open(PZ_FOUNTAIN); }
+        if (!s.puzzleDone[2]) openPage(PZ_FOUNTAIN, P_OPEN_FOUNT);
         break;
     case village_obj::T_CLOCK:
         if (s.phase == C2_CLOCK_REPAIR && !s.clockRestored) village_pz::open(PZ_CLOCK);
@@ -402,8 +449,10 @@ bool handleChapter2Mouse(float x, float y)
         return true;
     }
     if (pl::paused()) return true;
+    if (village_ui::pageTurning() || g_pend != P_NONE) return true;
+    if (village_story::panelHit(x, y)) return village_story::click(x, y);      // the narration page can be read over a puzzle
     if (village_pz::isOpen()) return village_pz::click(x, y);
-    if (village_story::active()) return village_story::click(x, y);
+    if (village_story::active()) return true;
     if (s.phase == C2_RESTORATION) return true;
     if (!interactive()) return true;
     clickWorld(x, y);
@@ -421,7 +470,7 @@ void handleChapter2Keyboard(unsigned char key)
     State& s = st();
     if (key == 'p' || key == 'P') { pl::setPaused(!pl::paused()); return; }
     if (key == 'm' || key == 'M') { audio::toggleMute(); return; }
-    if (pl::paused()) return;
+    if (pl::paused() || village_ui::pageTurning()) return;
 
     if (key == ' ' || key == 13)
     {

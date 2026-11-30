@@ -425,6 +425,7 @@ void drawMenu(AppScreen screen)
 
        case AppScreen::STORY:
     drawBookAnimation();
+    game::drawPrompt();
     break;
     }
 
@@ -450,6 +451,8 @@ bool handleMenuMouse(
     // Animated book screen: back button or forest interaction
     if (screen == AppScreen::STORY)
     {
+        if (game::promptActive()) return game::promptClick(mouseX, mouseY);
+
         if (game::backButtonHit(mouseX, mouseY))
         {
             startBookClose();      // the book closes, then the menu returns
@@ -468,7 +471,7 @@ if (screen == AppScreen::CHAPTERS)
         mouseY >= 345 && mouseY <= 410
     )
     {
-        game::selectChapter(1);
+        game::selectChapter(1);  game::beginSequence(false);
         startBookAnimation();
         screen = AppScreen::STORY;
         return true;
@@ -480,7 +483,7 @@ if (screen == AppScreen::CHAPTERS)
         mouseY >= 245 && mouseY <= 310
     )
     {
-        game::selectChapter(2);
+        game::selectChapter(2);  game::beginSequence(false);
         startBookAnimation();
         screen = AppScreen::STORY;
         return true;
@@ -521,7 +524,7 @@ if (
     mouseY >= 345 && mouseY <= 400
 )
 {
-    game::selectChapter(1);
+    game::selectChapter(1);  game::beginSequence(true);        // START: Chapter 1, then offer Chapter 2
     startBookAnimation();
     screen = AppScreen::STORY;
     return true;
@@ -580,7 +583,7 @@ bool handleMenuKeyboard(
 
     if ((key == '1' || key == 13) && screen == AppScreen::MENU)
     {
-        game::selectChapter(1);
+        game::selectChapter(1);  game::beginSequence(true);
         startBookAnimation();
         screen = AppScreen::STORY;
         return true;

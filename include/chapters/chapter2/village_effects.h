@@ -17,7 +17,12 @@ namespace village_fx
     fx::ParticleSystem& particles();
     void sparkleBurst(float x, float y, int n, bool gold);
     void confetti(float x, float y, int n);      // paper confetti falling from (x,y)
-    void goldDust(float x, float y);             // soft golden motes around a gear
+    void goldDust(float x, float y);
+
+    // butterflies appear when the village is alive; clicks and flower touches excite them
+    void drawButterflies(float alive);
+    void exciteButterflies(float x, float y);
+    bool pokeButterfly(float x, float y, bool react);             // soft golden motes around a gear
 }
 
 #endif

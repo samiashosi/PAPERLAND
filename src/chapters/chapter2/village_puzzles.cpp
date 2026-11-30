@@ -215,6 +215,7 @@ void close() { g_open = PZ_NONE; g_openT = 0; g_solvedT = -1; ck_sel = -1; }
 bool isOpen() { return g_open != PZ_NONE; }
 PuzzleId current() { return g_open; }
 int takeSolved() { int e = g_event; g_event = -1; return e; }
+int testMarketSlot(int step) { return mk_slotOfFruit[mk_order[step & 3]]; }
 float rewardX() { return 500.0f; }
 float rewardY() { return 330.0f; }
 void restart() { if (g_open == PZ_NONE || g_solvedT >= 0) return; resetOpen(); if (g_open == PZ_CLOCK) ckReset(); audio::play(audio::SFX_CLICK); }

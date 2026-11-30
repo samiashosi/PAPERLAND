@@ -26,6 +26,8 @@ static float g_bakeryPulse, g_flowerPulse, g_clockPulse, g_basketPulse, g_fountP
 static float g_bell = 0.0f;             // extra bell swing from a click (decays)
 static float g_stoppedBlades = 18.0f;   // pose while the windmill is stopped
 
+static float g_housePulse[3] = { 0, 0, 0 };
+
 void init()
 {
     g_t = 0.0f;
@@ -43,6 +45,7 @@ void update(float dt)
     g_bakeryPulse = dec(g_bakeryPulse, dt); g_flowerPulse = dec(g_flowerPulse, dt);
     g_clockPulse = dec(g_clockPulse, dt); g_basketPulse = dec(g_basketPulse, dt);
     g_fountPulse = dec(g_fountPulse, dt); g_millPulse = dec(g_millPulse, dt);
+    for (int i = 0; i < 3; i++) g_housePulse[i] = dec(g_housePulse[i], dt);
     g_bell = g_bell - dt * 0.6f > 0.0f ? g_bell - dt * 0.6f : 0.0f;
 }
 
@@ -668,6 +671,9 @@ void drawFountain()
 // ------------------------------------------------------------
 void drawHouse(int i)
 {
+    float hp = g_housePulse[i];
+    glPushMatrix();
+    glTranslatef(0, std::fabs(std::sin(hp * 8.0f)) * 7.0f * hp, 0);
     struct H { float x, b, w, h; Col wall, roof; int chimney; };
     static const H hs[3] = {
         { 402, 280, 30, 38, Col(0.96f, 0.84f, 0.62f), Col(0.78f, 0.32f, 0.28f), 1 },
@@ -725,6 +731,7 @@ void drawHouse(int i)
         float sw = std::sin(g_t * 1.8f + k + i) * 1.2f * (0.1f + 0.9f * st().worldLife);
         circle(wx - 8 + k * 5.5f + sw, wy - 10, 2.6f, (k % 2) ? Col(1.0f, 0.5f, 0.6f) : Col(1.0f, 0.85f, 0.4f));
     }
+    glPopMatrix();
 }
 
 // ------------------------------------------------------------
@@ -783,4 +790,19 @@ void poke(Target t, float x, float y)
 }
 
 void ringBell() { g_bell = 1.0f; }
+
+static const float HX[3] = { 402, 612, 266 }, HB[3] = { 280, 282, 288 }, HW[3] = { 30, 32, 28 }, HH[3] = { 38, 42, 34 };
+int houseHit(float x, float y)
+{
+    for (int i = 0; i < 3; i++)
+        if (inRect(x, y, HX[i] - HW[i] - 8, HB[i], HX[i] + HW[i] + 8, HB[i] + HH[i] + 34)) return i;
+    return -1;
+}
+void pokeHouse(int i)
+{
+    if (i < 0 || i > 2) return;
+    g_housePulse[i] = 1.0f;
+}
+float houseX(int i) { return HX[i]; }
+float houseTop(int i) { return HB[i] + HH[i] + 40.0f; }
 } // namespace village_obj

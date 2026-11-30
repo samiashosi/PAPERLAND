@@ -27,6 +27,7 @@ namespace village_pz
     void restart();                         // R: replay the open puzzle from scratch
 
     int  takeSolved();                      // PuzzleId that was just solved (once), else -1
+    int  testMarketSlot(int step);          // test hook: shelf slot (0..3) for order step 0..3
     float rewardX();                        // where the reward gear appears (puzzle centre)
     float rewardY();
 }

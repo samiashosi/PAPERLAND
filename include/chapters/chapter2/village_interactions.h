@@ -21,7 +21,13 @@ namespace village_ui
     void flyGear(int type, float x0, float y0);
     bool gearFlying();
 
-    void drawHUD(const char* location, bool paused);
+    void drawHUD(const char* hoverLabel, bool paused);   // minimal: gear counter, toast, small hover tag
+
+    // storybook page turn between scenes: midpoint fires once (switch the scene there)
+    void startPageTurn();
+    bool pageTurning();
+    bool takePageTurnMid();
+    void drawPageTurn();
     bool backButtonHit(float x, float y);
     void drawBackButton();
 

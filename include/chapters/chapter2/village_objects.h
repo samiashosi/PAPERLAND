@@ -31,6 +31,10 @@ namespace village_obj
     Target hitTest(float x, float y);
     const char* label(Target t);    // "Windmill", "Marketplace", ...
     void poke(Target t, float x, float y);   // little click reaction
+    int  houseHit(float x, float y);       // -1 = none
+    void pokeHouse(int i);
+    float houseX(int i);
+    float houseTop(int i);
     void ringBell();                // swing the tower bell
     void windmillBlade(float len, float alpha);    // one sail, pointing up (also used by the puzzle)
 }

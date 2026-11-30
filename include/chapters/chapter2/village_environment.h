@@ -21,6 +21,10 @@ namespace village_env
 
     float riverX(float y);          // centre of the river at height y (for layout / bridge)
     float riverWidth(float y);
+    // click reactions: flowers, trees, bushes, clouds, sun, lamps, signpost, river, grass
+    const char* hover(float x, float y);   // label of what is under the mouse, or nullptr
+    bool poke(float x, float y);           // react; true if something was hit
+
     float groundTop();              // for scenery height maths
 }
 
