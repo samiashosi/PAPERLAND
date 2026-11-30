@@ -99,6 +99,25 @@ static void buildSounds()
     addTone(g_sfx[SFX_NEXT], 660, 760, 0.08f, 0.35f, 0);
     addTone(g_sfx[SFX_YIP], 520, 940, 0.09f, 0.5f, 0);
     addTone(g_sfx[SFX_YIP], 940, 620, 0.12f, 0.5f, 0, 0.005f, 2.0f, 0.09f);
+    // Chapter 2: clockwork village
+    addTone(g_sfx[SFX_MECH], 1400, 900, 0.03f, 0.5f, 2, 0.002f, 3.0f);                 // mechanical click
+    addTone(g_sfx[SFX_MECH], 240, 160, 0.09f, 0.5f, 3, 0.003f, 2.5f, 0.02f);
+    addTone(g_sfx[SFX_WRONG], 300, 200, 0.16f, 0.45f, 3, 0.005f, 1.5f);                // gentle rejection
+    addTone(g_sfx[SFX_WRONG], 220, 150, 0.2f, 0.4f, 3, 0.005f, 1.5f, 0.13f);
+    for (int i = 0; i < 4; i++)                                                         // success arpeggio
+        addTone(g_sfx[SFX_SUCCESS], note(12 + i * 4), note(12 + i * 4), 0.35f, 0.4f, 0, 0.005f, 2.0f, i * 0.09f);
+    addTone(g_sfx[SFX_TICK], 1800, 1200, 0.025f, 0.45f, 2, 0.001f, 4.0f);               // clock tick
+    addTone(g_sfx[SFX_TICK], 500, 420, 0.05f, 0.3f, 0, 0.002f, 3.0f);
+    addTone(g_sfx[SFX_BELL], note(7), note(7), 1.4f, 0.4f, 0, 0.003f, 2.0f);            // tower bell
+    addTone(g_sfx[SFX_BELL], note(19), note(19), 1.1f, 0.25f, 0, 0.003f, 2.2f);
+    addTone(g_sfx[SFX_BELL], note(26), note(26), 0.8f, 0.15f, 0, 0.003f, 2.4f);
+    addTone(g_sfx[SFX_WHIRR], 120, 260, 0.9f, 0.3f, 1, 0.15f, 1.3f);                    // windmill starts
+    addTone(g_sfx[SFX_WHIRR], 0, 0, 0.9f, 0.12f, 2, 0.2f, 1.5f);
+    for (int i = 0; i < 8; i++)                                                         // restoration chime
+        addTone(g_sfx[SFX_RESTORE], note(7 + (i % 4) * 4 + (i / 4) * 12), note(7 + (i % 4) * 4 + (i / 4) * 12), 0.6f, 0.35f, 3, 0.01f, 1.8f, i * 0.14f);
+    static const int cel[8] = { 12, 16, 19, 24, 19, 24, 28, 31 };                       // celebration fanfare
+    for (int i = 0; i < 8; i++)
+        addTone(g_sfx[SFX_CELEBRATE], note(cel[i]), note(cel[i]), 0.5f, 0.35f, 3, 0.01f, 1.6f, i * 0.16f);
 
     // lullaby: 4 chords x 4 beats, 16 seconds, arpeggios + a gentle melody
     const int chordRoots[4] = { 0, -3, -7, -5 };           // C, Am, F, G

@@ -40,6 +40,8 @@ namespace obj
     void drawChestAt(float x, float y, float s, float open, float glow);
     void drawFlowerAt(float x, float y, float s, float bloom,
                       const pl::Col& petal, bool magical);
+    void drawFlowerEx(float x, float y, float s, float bloom, const pl::Col& petal,
+                      bool magical, int kind, float phase, float hover, float react);
     // discovery icons: 0 crystal, 1 leaf, 2 feather, 3 key, 4 star fragment
     void drawDiscoveryIcon(int kind, float x, float y, float s, float glowAmt);
     const char* discoveryName(int kind);

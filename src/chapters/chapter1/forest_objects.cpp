@@ -21,7 +21,9 @@ namespace obj
 struct House { float x, y, s; Col cap; float door, doorTarget, closeTimer; };
 static std::vector<House> g_houses;
 
-struct Flower { float x, y, s; Col petal; bool magical; float bloom, target; int appearIdx; };
+// kind: 0 daisy, 1 sunflower, 2 bluebell, 3 fantasy (visual variants only)
+struct Flower { float x, y, s; Col petal; bool magical; float bloom, target; int appearIdx;
+                int kind; float phase, hover, hoverTarget, react; };
 static std::vector<Flower> g_flowers;
 
 struct Mush { float x, y, s; Col cap; float squash; };
@@ -56,7 +58,8 @@ void initObjects()
         { 890, 175, 1.1f, Col(0.95f, 0.55f, 0.70f) }, { 118, 110, 1.0f, Col(0.98f, 0.70f, 0.35f) } };
     for (size_t i = 0; i < sizeof(deco) / sizeof(deco[0]); i++)
     {
-        Flower f = { deco[i].x, deco[i].y, deco[i].s, deco[i].c, false, 0, 0.62f, (int)i };
+        Flower f = { deco[i].x, deco[i].y, deco[i].s, deco[i].c, false, 0, 0.62f, (int)i,
+                     (int)(i % 3), 0.9f * (float)i + 0.35f * (float)(i % 4), 0, 0, 0 };
         g_flowers.push_back(f);
     }
     static const F mag[] = {
@@ -65,7 +68,8 @@ void initObjects()
         { 802, 205, 1.0f, Col(1.00f, 0.90f, 0.40f) } };
     for (size_t i = 0; i < sizeof(mag) / sizeof(mag[0]); i++)
     {
-        Flower f = { mag[i].x, mag[i].y, mag[i].s, mag[i].c, true, 0, 0.8f, (int)i };
+        Flower f = { mag[i].x, mag[i].y, mag[i].s, mag[i].c, true, 0, 0.8f, (int)i,
+                     3, 1.7f * (float)i, 0, 0, 0 };
         g_flowers.push_back(f);
     }
 
@@ -98,6 +102,8 @@ void updateObjects(float dt)
     {
         Flower& f = g_flowers[i];
         f.bloom += (f.target - f.bloom) * clamp01(dt * 3.5f);
+        f.hover += (f.hoverTarget - f.hover) * clamp01(dt * 8.0f);
+        f.react = f.react - dt * 1.4f < 0.0f ? 0.0f : f.react - dt * 1.4f;
         // a click-bloom relaxes back to the resting open state
         if (f.target > 0.95f)
         {
@@ -455,42 +461,114 @@ void drawChest(float a)
 // ------------------------------------------------------------
 // flowers
 // ------------------------------------------------------------
-void drawFlowerAt(float x, float y, float s, float bloom, const Col& petal, bool magical)
+// One petal: a pointed paper leaf shape starting at the flower head.
+static void petalAt(float hx, float hy, float ang, float len, float wid, const Col& c)
 {
-    float t = now();
-    float sway = std::sin(t * 1.7f + x * 0.07f) * 2.5f * s;
+    paperShadow(1.0f, -1.0f, 0.18f);
+    leafShape(hx, hy, len, wid, ang, c);
+    noShadow();
+}
+
+// Full flower. kind: 0 daisy, 1 sunflower, 2 bluebell, 3 fantasy.
+// phase desyncs the sway, hover (0..1) and react (0..1, a click wiggle)
+// are the little responses to the mouse. The head sits at (x, y + 26 s)
+// exactly as before so click regions are unchanged.
+void drawFlowerEx(float x, float y, float s, float bloom, const Col& petal, bool magical,
+                  int kind, float phase, float hover, float react)
+{
+    float t = now() + phase;
+    float sway = std::sin(t * 1.7f + x * 0.07f) * 2.5f * s
+               + std::sin(t * 4.1f) * 0.6f * s
+               + std::sin(now() * 19.0f) * 3.2f * s * react * react;
     float h = 26.0f * s;
     float hx = x + sway, hy = y + h;
-    glPushMatrix();
-    // stem + leaves
+    float b = clamp01(bloom);
+    float over = bloom > 1.0f ? bloom - 1.0f : 0.0f;
+    float grow = 1.0f + 0.13f * hover + 0.10f * react;
+
+    // soft contact shadow on the paper ground
+    ellipse(x + 1.5f * s, y - 1.0f * s, 9.0f * s, 2.6f * s, Col(0.15f, 0.22f, 0.10f, 0.16f));
+
+    // stem + two leaves (leaves flutter a little out of phase)
+    Col stemC(0.25f, 0.55f, 0.28f);
     float st[] = { x, y, x + sway * 0.4f, y + h * 0.5f, hx, hy };
-    ribbon(st, 3, 2.4f * s, Col(0.25f, 0.55f, 0.28f));
-    leafShape(x + sway * 0.2f, y + h * 0.28f, 11 * s, 5 * s, 25, Col(0.32f, 0.64f, 0.32f));
-    leafShape(x + sway * 0.2f, y + h * 0.42f, 11 * s, 5 * s, 155, Col(0.30f, 0.60f, 0.30f));
+    paperShadow(1.2f, -1.2f, 0.16f);
+    ribbon(st, 3, 2.4f * s, stemC);
+    noShadow();
+    float fl = std::sin(t * 2.3f) * 5.0f;
+    leafShape(x + sway * 0.2f, y + h * 0.26f, 12 * s, 5.5f * s, 28 + fl, Col(0.32f, 0.64f, 0.32f));
+    leafShape(x + sway * 0.2f, y + h * 0.26f, 12 * s, 2.0f * s, 28 + fl, Col(0.22f, 0.48f, 0.24f, 0.55f));
+    leafShape(x + sway * 0.2f, y + h * 0.42f, 12 * s, 5.5f * s, 152 - fl, Col(0.30f, 0.60f, 0.30f));
+    leafShape(x + sway * 0.2f, y + h * 0.42f, 12 * s, 2.0f * s, 152 - fl, Col(0.22f, 0.48f, 0.24f, 0.55f));
 
     if (magical)
     {
         float p = 0.7f + 0.3f * std::sin(t * 2.5f + x);
         glow(hx, hy, 34 * s * (0.4f + bloom), Col(petal.r, petal.g, petal.b, 0.55f * p * bloom));
     }
-    // petals: tight bud -> open bloom
-    float b = clamp01(bloom);
-    float over = bloom > 1.0f ? bloom - 1.0f : 0.0f;
-    float plen = (5.0f + 9.0f * b + 3.0f * over) * s;
-    float pwid = (4.0f + 6.0f * b) * s;
-    int n = 6;
-    for (int i = 0; i < n; i++)
+
+    float spin = magical ? now() * 12.0f : 0.0f;
+    float pl_ = (5.0f + 9.0f * b + 3.0f * over) * s * grow;   // petal length at full bloom ~14
+    Col back = shade(petal, 0.84f), front = petal, tip = mix(petal, Col(1, 1, 1), 0.32f);
+
+    if (kind == 0)                                 // daisy: many slim petals, pale tips
     {
-        float ang = 360.0f * i / n + t * (magical ? 12.0f : 0.0f);
-        float spread = 1.0f - 0.7f * (1.0f - b);          // bud keeps petals closed
-        float a2 = ang * spread + 90.0f * (1.0f - spread);
-        paperShadow(1.2f, -1.2f, 0.2f);
-        ellipse(hx + std::cos(a2 * PI / 180.0f) * plen * 0.55f, hy + std::sin(a2 * PI / 180.0f) * plen * 0.55f,
-                plen * 0.5f, pwid * 0.5f, (i % 2) ? petal : shade(petal, 0.93f));
-        noShadow();
+        int n = 11;
+        for (int i = 0; i < n; i++)
+        {
+            float ang = 360.0f * i / n + spin + 8.0f * std::sin(t * 1.3f);
+            ang = ang * (0.3f + 0.7f * b) + 90.0f * (1.0f - (0.3f + 0.7f * b));
+            petalAt(hx, hy, ang, pl_ * 1.12f, pl_ * 0.30f, (i % 2) ? front : tip);
+        }
+        circle(hx, hy, (2.6f + 2.4f * b) * s * grow, Col(1.0f, 0.82f, 0.22f));
+        circle(hx - 0.6f * s, hy + 0.7f * s, (1.3f + 1.0f * b) * s * grow, Col(1.0f, 0.93f, 0.55f));
     }
-    circle(hx, hy, (2.6f + 2.2f * b) * s, Col(1.0f, 0.86f, 0.30f));
-    glPopMatrix();
+    else if (kind == 1)                            // sunflower: two rings, big dark centre
+    {
+        int n = 9;
+        for (int ring = 0; ring < 2; ring++)
+            for (int i = 0; i < n; i++)
+            {
+                float ang = 360.0f * i / n + (ring ? 20.0f : 0.0f) + spin;
+                ang = ang * (0.3f + 0.7f * b) + 90.0f * (1.0f - (0.3f + 0.7f * b));
+                petalAt(hx, hy, ang, pl_ * (ring ? 1.0f : 1.18f), pl_ * 0.42f, ring ? front : back);
+            }
+        circle(hx, hy, (3.4f + 3.0f * b) * s * grow, Col(0.45f, 0.28f, 0.14f));
+        circle(hx, hy, (1.8f + 1.6f * b) * s * grow, Col(0.58f, 0.38f, 0.18f));
+        for (int i = 0; i < 5; i++)
+            circle(hx + std::cos(i * 1.256f) * 2.2f * s * b, hy + std::sin(i * 1.256f) * 2.2f * s * b, 0.5f * s, Col(0.3f, 0.18f, 0.08f));
+    }
+    else if (kind == 2)                            // bluebell: nodding bell of three petals
+    {
+        float nod = -90.0f + 10.0f * std::sin(t * 1.9f);
+        float bell = (0.45f + 0.55f * b) * pl_;
+        petalAt(hx, hy, nod + 28.0f, bell * 1.05f, bell * 0.55f, back);
+        petalAt(hx, hy, nod - 28.0f, bell * 1.05f, bell * 0.55f, back);
+        petalAt(hx, hy, nod, bell * 1.2f, bell * 0.62f, front);
+        // curled rim tips
+        petalAt(hx - 0.5f * bell, hy - bell * 1.05f, 200.0f, bell * 0.35f, bell * 0.2f, tip);
+        petalAt(hx + 0.5f * bell, hy - bell * 1.05f, -20.0f, bell * 0.35f, bell * 0.2f, tip);
+        circle(hx, hy + 0.5f * s, 1.6f * s, Col(1.0f, 0.88f, 0.4f));
+    }
+    else                                           // fantasy: layered double ring, glowing core
+    {
+        int n = 6;
+        for (int ring = 0; ring < 2; ring++)
+            for (int i = 0; i < n; i++)
+            {
+                float ang = 360.0f * i / n + (ring ? 30.0f : 0.0f) + spin * (ring ? -1.0f : 1.0f);
+                float spread = 1.0f - 0.7f * (1.0f - b);
+                float a2 = ang * spread + 90.0f * (1.0f - spread);
+                petalAt(hx, hy, a2, pl_ * (ring ? 0.75f : 1.1f), pl_ * (ring ? 0.44f : 0.52f), ring ? tip : ((i % 2) ? front : back));
+            }
+        circle(hx, hy, (2.6f + 2.2f * b) * s * grow, Col(1.0f, 0.86f, 0.30f));
+        circle(hx, hy, (1.2f + 1.0f * b) * s * grow, Col(1.0f, 0.97f, 0.7f));
+    }
+}
+
+void drawFlowerAt(float x, float y, float s, float bloom, const Col& petal, bool magical)
+{
+    drawFlowerEx(x, y, s, bloom, petal, magical, magical ? 3 : 0, 0.0f, 0.0f, 0.0f);
 }
 
 void drawFlowers(float a)
@@ -502,7 +580,7 @@ void drawFlowers(float a)
         if (f.magical) continue;
         float k = stagger(a, f.appearIdx, 12, 0.7f);
         if (k <= 0.0f) continue;
-        drawFlowerAt(f.x, f.y, f.s * easeOutBack(k), f.bloom * k, f.petal, false);
+        drawFlowerEx(f.x, f.y, f.s * easeOutBack(k), f.bloom * k, f.petal, false, f.kind, f.phase, f.hover, f.react);
     }
 }
 
@@ -515,7 +593,7 @@ void drawMagicalFlowers(float a)
         if (!f.magical) continue;
         float k = stagger(a, f.appearIdx, 5, 0.6f);
         if (k <= 0.0f) continue;
-        drawFlowerAt(f.x, f.y, f.s * easeOutBack(k), f.bloom * k, f.petal, true);
+        drawFlowerEx(f.x, f.y, f.s * easeOutBack(k), f.bloom * k, f.petal, true, f.kind, f.phase, f.hover, f.react);
     }
 }
 
@@ -584,6 +662,7 @@ Hit click(float x, float y)
         if (dx * dx + dy * dy < (20 * f.s) * (20 * f.s) + 120)
         {
             f.target = 1.45f;
+            f.react = 1.0f;
             fx::forestParticles().sparkles(hx, hy, 12, f.petal, 70, 6);
             fx::forestParticles().motes(hx, hy, 4, Col(f.petal.r, f.petal.g, f.petal.b, 1), 14);
             audio::play(audio::SFX_BLOOM);
@@ -621,6 +700,13 @@ Hit click(float x, float y)
 
 bool hover(float x, float y)
 {
+    for (size_t i = 0; i < g_flowers.size(); i++)
+    {
+        Flower& f = g_flowers[i];
+        float dx = x - f.x, dy = y - (f.y + 26.0f * f.s);
+        bool over = !(f.magical && g_magic < 0.4f) && dx * dx + dy * dy < (20 * f.s) * (20 * f.s) + 120;
+        f.hoverTarget = over ? 1.0f : 0.0f;
+    }
     float tx = layout::TREE_X, ty = layout::TREE_Y;
     if (inEllipse(x, y, tx, ty + 255 * layout::TREE_S, 140 * layout::TREE_S, 95 * layout::TREE_S) || inRect(x, y, tx - 45 * layout::TREE_S, ty, tx + 45 * layout::TREE_S, ty + 200 * layout::TREE_S)) return true;
     if (g_chestVis > 0.8f && inRect(x, y, layout::CHEST_X - 34, layout::CHEST_Y - 4, layout::CHEST_X + 34, layout::CHEST_Y + 50)) return true;

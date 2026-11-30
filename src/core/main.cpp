@@ -108,6 +108,11 @@ void keyboard(unsigned char key, int x, int y)
 
     if (currentScreen == AppScreen::STORY)
     {
+        if (key == 27 && game::escape())     // the chapter used ESC (e.g. closed a puzzle)
+        {
+            glutPostRedisplay();
+            return;
+        }
         if (key == 27)                       // ESC: back to the menu at once
         {
             audio::stopMusic();
@@ -118,7 +123,7 @@ void keyboard(unsigned char key, int x, int y)
             return;
         }
 
-        if (key == 'r' || key == 'R')        // restart Chapter 1
+        if ((key == 'r' || key == 'R') && game::activeChapter() == 1)   // restart Chapter 1 (other chapters handle R themselves)
         {
             startBookAnimation();
             return;
@@ -200,7 +205,8 @@ int main(int argc, char** argv)
         << "       PAPERLAND PROJECT\n"
         << "================================\n"
         << "Application started successfully!\n"
-        << "Chapter 1 keys: SPACE pause | H hint | S skip | M sound | R restart | ESC menu | Q quit\n";
+        << "Chapter 1 keys: SPACE pause | H hint | S skip | M sound | R restart | ESC menu | Q quit\n"
+        << "Chapter 2 keys: SPACE/ENTER continue | P pause | M sound | R replay puzzle | ESC close / menu | Q quit\n";
 
     glutTimerFunc(16, animationTimer, 0);
     glutMainLoop();

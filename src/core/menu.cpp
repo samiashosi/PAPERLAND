@@ -378,6 +378,28 @@ void drawSecondaryScreen(
     );
 }
 
+// Chapter selection screen
+void drawChaptersScreen()
+{
+    drawBackground();
+
+    setColor(0.36f, 0.17f, 0.14f);
+    drawText(385, 520, "OUR CHAPTERS", GLUT_BITMAP_TIMES_ROMAN_24);
+
+    setColor(0.43f, 0.35f, 0.26f);
+    drawText(350, 465, "Choose your next adventure:");
+
+    drawButton(300, 345, 400, 65, "CHAPTER 1 - THE ENCHANTED FOREST");
+    drawButton(300, 245, 400, 65, "CHAPTER 2 - THE PAPER VILLAGE");
+    // Chapter 3 unlocks once Chapter 2 has been completed (the chapter itself is still to come)
+    drawButton(300, 150, 400, 65, game::chapterCompleted(2) ? "CHAPTER 3 - COMING SOON" : "CHAPTER 3 - LOCKED");
+    setColor(0.52f, 0.40f, 0.29f);
+    drawText(game::chapterCompleted(2) ? 395 : 340, 130,
+             game::chapterCompleted(2) ? "Chapter 3 is unlocked!" : "Finish Chapter 2 to unlock Chapter 3.", GLUT_BITMAP_HELVETICA_12);
+    drawButton(350, 60, 300, 55, "BACK TO MENU");
+}
+
+
 // Render selected screen
 void drawMenu(AppScreen screen)
 {
@@ -390,11 +412,7 @@ void drawMenu(AppScreen screen)
             break;
 
         case AppScreen::CHAPTERS:
-            drawSecondaryScreen(
-                "OUR CHAPTERS",
-                "Chapter 1: The Enchanted Forest",
-                "More magical adventures are coming soon."
-            );
+            drawChaptersScreen();
             break;
 
         case AppScreen::ABOUT:
@@ -441,7 +459,47 @@ bool handleMenuMouse(
         return game::mouseClick(mouseX, mouseY);
     }
 
-// Secondary screens: back button
+// Chapter selection screen
+if (screen == AppScreen::CHAPTERS)
+{
+    // Chapter 1
+    if (
+        mouseX >= 300 && mouseX <= 700 &&
+        mouseY >= 345 && mouseY <= 410
+    )
+    {
+        game::selectChapter(1);
+        startBookAnimation();
+        screen = AppScreen::STORY;
+        return true;
+    }
+
+    // Chapter 2
+    if (
+        mouseX >= 300 && mouseX <= 700 &&
+        mouseY >= 245 && mouseY <= 310
+    )
+    {
+        game::selectChapter(2);
+        startBookAnimation();
+        screen = AppScreen::STORY;
+        return true;
+    }
+
+    // Back to menu
+    if (
+        mouseX >= 350 && mouseX <= 650 &&
+        mouseY >= 60 && mouseY <= 115
+    )
+    {
+        screen = AppScreen::MENU;
+        return true;
+    }
+
+    return false;
+}
+
+// Other secondary screens: back button
 if (screen != AppScreen::MENU)
 {
     if (

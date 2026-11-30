@@ -22,6 +22,8 @@ struct Chapter
     void (*specialKey)(int key);
     bool (*backButtonHit)(float x, float y);    // "BACK TO BOOK" clickable now?
     bool (*isComplete)();                       // chapter finished?
+    bool (*escape)();                           // ESC pressed: return true if the chapter used it
+                                                // (e.g. closed a puzzle); nullptr = never
 };
 
 #endif

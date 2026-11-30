@@ -18,6 +18,7 @@ void ParticleSystem::clear() { p.clear(); }
 
 void ParticleSystem::add(const Particle& q)
 {
+    if (p.capacity() < 1500) p.reserve(1500);               // pool storage is reused, no per-frame allocation
     if (p.size() > 1400) p.erase(p.begin(), p.begin() + 100);
     p.push_back(q);
 }
@@ -167,6 +168,8 @@ void ParticleSystem::draw() const
         const Particle& q = p[i];
         float t = q.life / q.maxLife;
         float fade = 1.0f - t;
+        fade = fade * fade * (3.0f - 2.0f * fade);          // eased fade-out: no sudden vanishing
+        fade *= clamp01(t / 0.08f);                         // short fade-in: no sudden popping
         switch (q.kind)
         {
         case PK_SPARK:

@@ -132,7 +132,12 @@ void drawSky(float a)
     float h = (layout::T - top) * smooth(a);
     // paper shadow under the backdrop panel
     rect(layout::L + 3, top - 3, layout::R + 3, top + h - 3, Col(0.1f, 0.06f, 0.02f, 0.25f * a));
-    rectGrad(layout::L, top, layout::R, top + h, Col(1.0f, 0.97f, 0.80f), Col(0.55f, 0.80f, 0.95f));
+    // three-stop gradient: warm horizon -> pale blue -> clear blue, no visible banding
+    float m1 = top + h * 0.38f;
+    rectGrad(layout::L, top, layout::R, m1, Col(1.0f, 0.97f, 0.80f), Col(0.78f, 0.90f, 0.93f));
+    rectGrad(layout::L, m1, layout::R, top + h, Col(0.78f, 0.90f, 0.93f), Col(0.55f, 0.80f, 0.95f));
+    // soft sunlight wash spreading from the sun
+    glow(178, 518, 300.0f * smooth(a), Col(1.0f, 0.92f, 0.60f, 0.12f * a));
 }
 
 void drawSun(float a)
@@ -171,16 +176,19 @@ void drawClouds(float a)
     for (int i = 0; i < 4; i++)
     {
         float x = layout::L - 110.0f + std::fmod(t * cl[i].speed + cl[i].off * span, span);
-        float s = cl[i].s * (0.6f + 0.4f * easeOutCubic(a));
-        float y = cl[i].y;
+        float s = cl[i].s * (0.6f + 0.4f * easeOutCubic(a)) * (1.0f + 0.02f * std::sin(t * 0.5f + i));   // slow "breathing"
+        float y = cl[i].y + std::sin(t * 0.3f + i * 1.9f) * 3.0f;
         paperShadow(3, -4, 0.14f);
         Col w(1.0f, 1.0f, 1.0f, 0.96f * a);
         ellipse(x, y, 44 * s, 15 * s, w);
         circle(x - 22 * s, y + 10 * s, 20 * s, w);
         circle(x + 8 * s, y + 18 * s, 26 * s, w);
         circle(x + 32 * s, y + 8 * s, 18 * s, w);
+        circle(x - 38 * s, y + 2 * s, 11 * s, w);
         noShadow();
+        // layered paper shading: cool underside, warm sunlit top edge
         ellipse(x, y - 6 * s, 38 * s, 7 * s, Col(0.85f, 0.92f, 0.98f, 0.8f * a));
+        ellipse(x + 8 * s, y + 25 * s, 16 * s, 5 * s, Col(1.0f, 0.98f, 0.86f, 0.55f * a));
     }
 }
 
@@ -245,41 +253,106 @@ void drawHills(float a)
     }
 }
 
+// A pine tier: a triangle whose lower edge is cut into paper "teeth".
+static void pineTier(float x, float base, float halfW, float top, float sway,
+                     const Col& c, float s)
+{
+    const int TEETH = 6;
+    float p[2 * (TEETH * 2 + 4)];
+    int k = 0;
+    p[k++] = x + sway;            p[k++] = base + top * s;                 // apex
+    p[k++] = x + halfW * s;       p[k++] = base;                           // right corner
+    for (int i = TEETH - 1; i >= 0; i--)                                   // teeth, right to left
+    {
+        float u = (i + 0.5f) / TEETH;
+        p[k++] = x + halfW * s * (2.0f * u - 1.0f) + halfW * s / TEETH * 0.0f;
+        p[k++] = base + 5.0f * s;                                          // notch
+        float v = (float)i / TEETH;
+        p[k++] = x + halfW * s * (2.0f * v - 1.0f);
+        p[k++] = base - 0.5f * s;                                          // tooth tip
+    }
+    p[k++] = x - halfW * s;       p[k++] = base;
+    poly(p, k / 2, c);
+}
+
 void paperPine(float x, float baseY, float s, float lightness)
 {
+    float t = now();
     Col trunk = hazeMix(Col(0.42f, 0.26f, 0.14f), lightness);
-    Col g1 = hazeMix(Col(0.18f, 0.48f, 0.32f), lightness);
-    Col g2 = hazeMix(Col(0.26f, 0.60f, 0.38f), lightness);
-    Col g3 = hazeMix(Col(0.38f, 0.72f, 0.44f), lightness);
+    Col trunkD = hazeMix(Col(0.32f, 0.19f, 0.10f), lightness);
+    Col g1 = hazeMix(Col(0.16f, 0.45f, 0.31f), lightness);
+    Col g2 = hazeMix(Col(0.22f, 0.54f, 0.35f), lightness);
+    Col g3 = hazeMix(Col(0.31f, 0.65f, 0.41f), lightness);
+    Col g4 = hazeMix(Col(0.42f, 0.75f, 0.46f), lightness);
+    // each tier sways a little more the higher it sits
+    float w = std::sin(t * 1.2f + x * 0.04f);
+    struct Tier { float base, halfW, top; const Col* c; };
+    Tier tiers[4] = { { 20, 47, 72, &g1 }, { 52, 41, 68, &g2 }, { 84, 34, 62, &g3 }, { 114, 26, 48, &g4 } };
+
     paperShadow(3 * s, -3 * s, 0.22f);
-    rect(x - 7 * s, baseY, x + 7 * s, baseY + 36 * s, trunk);
-    tri(x - 46 * s, baseY + 24 * s, x + 46 * s, baseY + 24 * s, x, baseY + 98 * s, g1);
-    tri(x - 38 * s, baseY + 62 * s, x + 38 * s, baseY + 62 * s, x, baseY + 130 * s, g2);
-    tri(x - 28 * s, baseY + 98 * s, x + 28 * s, baseY + 98 * s, x, baseY + 160 * s, g3);
+    rect(x - 7 * s, baseY, x + 7 * s, baseY + 38 * s, trunk);
+    for (int i = 0; i < 4; i++)
+    {
+        float sw = w * (0.6f + 0.5f * i) * s;
+        pineTier(x, baseY + tiers[i].base * s, tiers[i].halfW, tiers[i].top, sw, *tiers[i].c, s);
+    }
     noShadow();
-    // lighter facet on the right half (paper fold)
-    tri(x, baseY + 24 * s, x + 46 * s, baseY + 24 * s, x, baseY + 98 * s, Col(1, 1, 1, 0.10f));
-    tri(x, baseY + 62 * s, x + 38 * s, baseY + 62 * s, x, baseY + 130 * s, Col(1, 1, 1, 0.10f));
+    // trunk shade, then facets: lit right half and shaded left half of every tier
+    rect(x + 1 * s, baseY, x + 7 * s, baseY + 38 * s, Col(trunkD.r, trunkD.g, trunkD.b, 0.55f));
+    for (int i = 0; i < 4; i++)
+    {
+        float sw = w * (0.6f + 0.5f * i) * s;
+        float bx = baseY + tiers[i].base * s;
+        float hw = tiers[i].halfW * s;
+        tri(x + sw, bx + tiers[i].top * s, x + hw, bx, x + sw, bx, Col(1, 1, 1, 0.11f));
+        tri(x + sw, bx + tiers[i].top * s, x - hw, bx, x + sw, bx, Col(0, 0.05f, 0.1f, 0.08f));
+        // soft shade where the tier above overlaps
+        if (i < 3) rect(x - hw * 0.55f, bx + (tiers[i].top - 8) * s, x + hw * 0.55f, bx + tiers[i].top * s * 0.80f, Col(0, 0.06f, 0.05f, 0.07f));
+    }
 }
 
 void paperOak(float x, float baseY, float s, float lightness)
 {
+    float t = now();
     Col trunk = hazeMix(Col(0.45f, 0.28f, 0.15f), lightness);
+    Col trunkD = hazeMix(Col(0.33f, 0.20f, 0.10f), lightness);
+    Col g0 = hazeMix(Col(0.22f, 0.52f, 0.30f), lightness);
     Col g1 = hazeMix(Col(0.30f, 0.62f, 0.34f), lightness);
     Col g2 = hazeMix(Col(0.42f, 0.74f, 0.38f), lightness);
     Col g3 = hazeMix(Col(0.58f, 0.82f, 0.42f), lightness);
+    float w1 = std::sin(t * 1.3f + x * 0.05f) * 1.6f * s;
+    float w2 = std::sin(t * 1.7f + x * 0.05f + 1.0f) * 1.2f * s;
+
     paperShadow(3 * s, -3 * s, 0.22f);
-    // trunk with a small branch
-    float tp[] = { x - 9 * s, baseY, x + 9 * s, baseY, x + 6 * s, baseY + 66 * s, x - 6 * s, baseY + 66 * s };
-    poly(tp, 4, trunk);
-    float br[] = { x, baseY + 40 * s, x + 28 * s, baseY + 62 * s };
-    ribbon(br, 2, 6 * s, trunk);
-    circle(x - 30 * s, baseY + 82 * s, 34 * s, g1);
-    circle(x + 30 * s, baseY + 82 * s, 34 * s, g1);
-    circle(x, baseY + 104 * s, 44 * s, g2);
+    // trunk with root flare and two branches
+    float tp[] = { x - 12 * s, baseY, x + 12 * s, baseY, x + 6 * s, baseY + 30 * s, x + 6 * s, baseY + 68 * s,
+                   x - 6 * s, baseY + 68 * s, x - 6 * s, baseY + 30 * s };
+    poly(tp, 6, trunk);
+    float br[] = { x, baseY + 40 * s, x + 28 * s, baseY + 64 * s };
+    ribbonTaper(br, 2, 7 * s, 3.5f * s, trunk);
+    float bl[] = { x, baseY + 48 * s, x - 26 * s, baseY + 68 * s };
+    ribbonTaper(bl, 2, 6 * s, 3.0f * s, trunk);
+    // back layer (darkest) of the canopy
+    circle(x - 40 * s + w1 * 0.5f, baseY + 78 * s, 26 * s, g0);
+    circle(x + 40 * s + w1 * 0.5f, baseY + 80 * s, 27 * s, g0);
+    circle(x - 30 * s + w1, baseY + 82 * s, 34 * s, g1);
+    circle(x + 30 * s + w1, baseY + 82 * s, 34 * s, g1);
+    circle(x + w2, baseY + 104 * s, 44 * s, g2);
     noShadow();
-    circle(x - 10 * s, baseY + 116 * s, 28 * s, g3);
-    circle(x + 24 * s, baseY + 104 * s, 18 * s, g3);
+    rect(x + 1 * s, baseY, x + 12 * s, baseY + 30 * s, Col(trunkD.r, trunkD.g, trunkD.b, 0.5f));
+    // shade under the canopy on the trunk
+    ellipse(x, baseY + 66 * s, 22 * s, 5 * s, Col(0, 0.05f, 0.02f, 0.18f));
+    // lit upper clumps and leaf-cluster dots
+    circle(x - 10 * s + w2, baseY + 116 * s, 28 * s, g3);
+    circle(x + 24 * s + w2, baseY + 104 * s, 18 * s, g3);
+    circle(x - 34 * s + w1, baseY + 92 * s, 12 * s, g2);
+    circle(x + 4 * s + w2, baseY + 134 * s, 12 * s, mix(g3, Col(1, 1, 0.8f), 0.2f));
+    for (int i = 0; i < 7; i++)
+    {
+        float ang = i * 0.9f + 0.4f;
+        float r = 20.0f + 13.0f * std::sin(i * 2.1f);
+        circle(x + std::cos(ang) * r * s + w2, baseY + (100 + std::sin(ang) * 18.0f) * s, 2.2f * s, Col(1, 1, 0.85f, 0.16f));
+    }
 }
 
 void drawDistantTrees(float a)
@@ -314,6 +387,11 @@ void drawGround(float a)
     riseEnd();
     // front paper edge of the page-ground
     rectGrad(layout::L, layout::B, layout::R, layout::B + 9, Col(0.20f, 0.42f, 0.24f), Col(0.28f, 0.54f, 0.30f));
+    // a darker paper layer in front, with its own wavy edge, for depth
+    static std::vector<float> c2 = makeCrest(layout::B + 20, 5, 0.017f, 0.6f, 3, 0.043f, 2.0f);
+    riseBegin(layout::B, 0.35f + 0.65f * k);
+    terrain(c2, layout::L, 8.0f, layout::B, Col(0.16f, 0.36f, 0.20f, 0.55f), Col(0.22f, 0.48f, 0.26f, 0.30f), 0.18f);
+    riseEnd();
 }
 
 void drawGrassTufts(float a)
@@ -325,14 +403,22 @@ void drawGrassTufts(float a)
         float k = stagger(a, (int)i, (int)g_tufts.size(), 0.7f);
         if (k <= 0.0f) continue;
         const Tuft& u = g_tufts[i];
-        float sway = std::sin(t * 1.6f + u.x * 0.05f) * 2.0f * u.s;
-        Col c(0.22f, 0.50f, 0.26f, 0.9f);
-        float h = 11.0f * u.s * k;
-        for (int b = -1; b <= 1; b++)
+        // wind: a slow gust travelling left to right plus a small personal flutter
+        float gust = std::sin(t * 1.1f - u.x * 0.012f);
+        float sway = (gust * 2.6f + std::sin(t * 2.3f + u.x * 0.05f) * 1.0f) * u.s;
+        float seed = std::sin(u.x * 12.9898f + u.y * 78.233f) * 43758.5453f;
+        seed -= std::floor(seed);                       // 0..1, fixed per tuft
+        int blades = 3 + (int)(seed * 3.0f);            // 3..5 blades
+        Col dark(0.19f, 0.45f, 0.24f, 0.92f), mid(0.24f, 0.54f, 0.28f, 0.92f), lite(0.33f, 0.64f, 0.34f, 0.92f);
+        ellipse(u.x + 1.0f, u.y - 0.5f, 7.0f * u.s, 1.8f * u.s, Col(0.12f, 0.25f, 0.10f, 0.18f * k));
+        for (int b = 0; b < blades; b++)
         {
-            tri(u.x + b * 3.0f * u.s - 1.6f * u.s, u.y,
-                u.x + b * 3.0f * u.s + 1.6f * u.s, u.y,
-                u.x + b * 5.0f * u.s + sway, u.y + h, c);
+            float f = (blades == 1) ? 0.0f : (2.0f * b / (blades - 1) - 1.0f);        // -1..1
+            float hh = (8.0f + 6.0f * (1.0f - std::fabs(f)) + 4.0f * std::fabs(std::sin(seed * 40.0f + b * 1.9f))) * u.s * k;
+            float bx = u.x + f * 4.2f * u.s;
+            Col c = (b % 3 == 0) ? dark : (b % 3 == 1 ? mid : lite);
+            tri(bx - 1.5f * u.s, u.y, bx + 1.5f * u.s, u.y,
+                bx + f * 3.0f * u.s + sway * (0.5f + hh / (14.0f * u.s)), u.y + hh, c);
         }
     }
 }

@@ -25,6 +25,8 @@ namespace game
     void specialKey(int key);
     bool backButtonHit(float x, float y);
     bool isComplete();
+    bool chapterCompleted(int number);  // 1..4: finished at least once this session (unlocks the next chapter)
+    bool escape();                      // true if the active chapter consumed ESC
 }
 
 #endif

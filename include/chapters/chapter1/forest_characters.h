@@ -6,6 +6,7 @@
 #define CHARACTERS_H
 
 #include "shared/paper.h"
+#include "shared/character_art.h"
 
 namespace chara
 {
@@ -17,6 +18,7 @@ namespace chara
     void drawButterflies(float a);
     void drawGroundCharacters(float a);       // fox, deer, rabbit by depth
 
+    void flowerClicked(float x, float y);     // butterflies get excited (cumulative, capped)
     bool click(float x, float y);             // true when a creature was hit
     bool hover(float x, float y);
 
@@ -25,8 +27,6 @@ namespace chara
     //   walk : walk-cycle phase (radians), 0 = standing
     //   jump : height above the ground in px
     //   talk : 0..1 mouth/head animation while speaking
-    void drawFlick(float x, float y, float s, int dir, float walk, float jump, float talk);
-    void drawPip(float x, float y, float s, int dir, float hop, float jump, float talk);
     void drawDeer(float x, float y, float s, int dir, float walk, float headDown,
                   float lookDeg, float talk);
     void drawButterflyShape(float x, float y, float s, float flap, const pl::Col& wing);

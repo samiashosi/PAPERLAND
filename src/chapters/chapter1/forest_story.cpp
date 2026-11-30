@@ -589,8 +589,13 @@ static void drawDialoguePanel()
     int who = S.lines[g_line].who;
     Col nc = whoColor(who);
     panel(70, 18, 930, 152, Col(0.99f, 0.94f, 0.80f, 0.97f), Col(0.62f, 0.42f, 0.22f));
+    // layered paper look: inner cream border, name underline, divider before the buttons
+    rect(76, 24, 924, 26, Col(0.62f, 0.42f, 0.22f, 0.18f));
+    rect(76, 144, 924, 146, Col(1.0f, 1.0f, 1.0f, 0.35f));
+    rect(738, 30, 739, 140, Col(0.62f, 0.42f, 0.22f, 0.25f));
     faceEmblem(who, 128, 88, 34);
     text(185, 126, whoName(who), GLUT_BITMAP_TIMES_ROMAN_24, nc);
+    rect(185, 120, 185 + (float)textWidth(whoName(who), GLUT_BITMAP_TIMES_ROMAN_24), 121.5f, Col(nc.r, nc.g, nc.b, 0.45f));
 
     size_t n = (size_t)clampf(g_typeT * 42.0f, 0.0f, (float)g_text.size());
     std::string shown = g_text.substr(0, n);

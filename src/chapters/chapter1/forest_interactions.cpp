@@ -38,6 +38,10 @@ struct Toast { std::string title, body; float t, dur; int kind; bool active; };
 static Toast g_toast = { "", "", 0, 0, 0, false };
 static float g_countdown = -1.0f;
 static int g_cursor = -1;
+static float g_hoverAmt = 0.0f, g_hoverTarget = 0.0f;   // soft halo under the mouse over clickable things
+static float g_foundRing[5] = { 0, 0, 0, 0, 0 };         // expanding "found it!" ring per treasure
+static float g_counterPulse = 0.0f;                      // HUD counter flash after a discovery
+static float g_backHover = 0.0f;                         // eased hover state of the back button
 
 static const float SLOT_X0 = 770.0f, SLOT_DX = 38.0f, SLOT_Y = 621.0f;
 
@@ -53,6 +57,10 @@ void initInteractions()
     g_toast.active = false;
     g_hintT = 0.0f;
     g_countdown = -1.0f;
+    g_hoverAmt = g_hoverTarget = 0.0f;
+    for (int i = 0; i < 5; i++) g_foundRing[i] = 0.0f;
+    g_counterPulse = 0.0f;
+    g_backHover = 0.0f;
 }
 
 void resetCursor() { g_cursor = -1; glutSetCursor(GLUT_CURSOR_LEFT_ARROW); }
@@ -70,6 +78,10 @@ void updateInteractions(float dt)
             }
         }
     if (g_hintT > 0.0f) g_hintT -= dt;
+    g_hoverAmt += (g_hoverTarget - g_hoverAmt) * clamp01(dt * 10.0f);
+    for (int i = 0; i < 5; i++)
+        if (g_foundRing[i] > 0.0f) { g_foundRing[i] += dt / 0.9f; if (g_foundRing[i] >= 1.0f) g_foundRing[i] = 0.0f; }
+    if (g_counterPulse > 0.0f) g_counterPulse = g_counterPulse - dt * 1.3f < 0.0f ? 0.0f : g_counterPulse - dt * 1.3f;
     if (g_toast.active)
     {
         g_toast.t += dt;
@@ -127,8 +139,26 @@ void drawHidden(int i, float amount)
 
 void drawHintRings()
 {
-    if (g_hintT <= 0.0f) return;
     float t = now();
+    // "found it" burst: two expanding rings and a four-point star
+    for (int i = 0; i < 5; i++)
+    {
+        float u = g_foundRing[i];
+        if (u <= 0.0f) continue;
+        const Hidden& h = g_hidden[i];
+        float e = easeOutCubic(u);
+        ring(h.x, h.y, 6 + 46 * e, 9 + 46 * e, Col(1.0f, 0.92f, 0.45f, 0.85f * (1 - u)));
+        ring(h.x, h.y, 3 + 28 * e, 5 + 28 * e, Col(1.0f, 1.0f, 0.8f, 0.7f * (1 - u)));
+        sparkle4(h.x, h.y, 12 + 14 * e, u * 3.0f, Col(1, 1, 0.85f, 1 - u));
+    }
+    // soft halo where the mouse is over something clickable
+    if (g_hoverAmt > 0.02f)
+    {
+        float pulse = 0.85f + 0.15f * std::sin(t * 6.0f);
+        glow(mouseX(), mouseY(), 24 * pulse, Col(1.0f, 0.95f, 0.65f, 0.30f * g_hoverAmt));
+        ring(mouseX(), mouseY(), 11 * pulse, 12.5f * pulse, Col(1.0f, 1.0f, 0.85f, 0.55f * g_hoverAmt));
+    }
+    if (g_hintT <= 0.0f) return;
     for (int i = 0; i < 5; i++)
     {
         if (g_hidden[i].found || g_visible[i] < 0.9f) continue;
@@ -136,6 +166,7 @@ void drawHintRings()
         {
             float u = std::fmod(t * 0.9f + k * 0.5f, 1.0f);
             float a = std::sin(clamp01(g_hintT) * PI * 0.5f);
+            if (k == 0) glow(g_hidden[i].x, g_hidden[i].y, 26 + 6 * std::sin(t * 4.0f), Col(1.0f, 0.95f, 0.5f, 0.22f * a));
             ring(g_hidden[i].x, g_hidden[i].y, 8 + 30 * u, 10 + 30 * u, Col(1.0f, 0.95f, 0.5f, 0.8f * (1 - u) * a));
         }
     }
@@ -151,6 +182,8 @@ static void discover(int i)
     h.flyT = 0.001f;
     h.flyFromX = h.x; h.flyFromY = h.y;
     fx::forestParticles().sparkles(h.x, h.y, 24, Col(1.0f, 0.92f, 0.45f), 120, 8);
+    g_foundRing[i] = 0.001f;
+    g_counterPulse = 1.0f;
     audio::play(audio::SFX_FOUND);
     char buf[64];
     int n = discoveredCount();
@@ -177,6 +210,7 @@ bool handleClick(float x, float y)
     if (chara::click(x, y)) return true;
     // 3) objects (houses, tree, chest, flowers, mushrooms)
     obj::Hit hit = obj::click(x, y);
+    if (hit == obj::H_FLOWER) chara::flowerClicked(x, y);     // nearby butterflies react
     if (hit == obj::H_ANCIENT_TREE)
     {
         toast("The Ancient Tree glows", "\"Five treasures lie hidden in the forest. Find them for me...\"", 4.5f, 1);
@@ -221,6 +255,7 @@ void handleHover(float x, float y)
             if (dx * dx + dy * dy < 20.0f * 20.0f) hot = true;
         }
     }
+    g_hoverTarget = hot ? 1.0f : 0.0f;
     int want = hot ? 1 : 0;
     if (want != g_cursor)
     {
@@ -243,6 +278,13 @@ void drawFlyingIcons()
         float x = lerp(h.flyFromX, tx, u);
         float y = lerp(h.flyFromY, ty, u) + std::sin(u * PI) * 50.0f;
         float s = lerp(h.s * 1.6f, 0.62f, u);
+        for (int k = 4; k >= 1; k--)                                  // comet trail
+        {
+            float uk = easeInOutCubic(clamp01(h.flyT - 0.05f * k));
+            float tx2 = lerp(h.flyFromX, tx, uk);
+            float ty2 = lerp(h.flyFromY, ty, uk) + std::sin(uk * PI) * 50.0f;
+            glow(tx2, ty2, 13 - 2 * k, Col(1.0f, 0.92f, 0.5f, 0.22f * (1 - 0.2f * k) * (1 - u)));
+        }
         obj::drawDiscoveryIcon(i, x, y, s, 1.0f);
         glow(x, y, 26, Col(1.0f, 0.92f, 0.5f, 0.5f * (1 - u)));
     }
@@ -259,6 +301,8 @@ void drawHUD(float titleAlpha, float counterAlpha)
     if (counterAlpha > 0.0f)
     {
         float a = counterAlpha;
+        if (g_counterPulse > 0.0f)
+            glow(792, 624, 170, Col(1.0f, 0.88f, 0.4f, 0.35f * g_counterPulse * a));
         panel(640, 603, 944, 645, Col(0.99f, 0.93f, 0.78f, a), Col(0.62f, 0.42f, 0.22f, a));
         text(652, 633, "Forest discoveries", GLUT_BITMAP_HELVETICA_12, Col(0.40f, 0.26f, 0.14f, a));
         char buf[16];
@@ -279,9 +323,9 @@ void drawHUD(float titleAlpha, float counterAlpha)
     if (g_toast.active)
     {
         float in = easeOutCubic(g_toast.t / 0.3f);
-        float out = clamp01((g_toast.dur - g_toast.t) / 0.5f);
+        float out = smooth(clamp01((g_toast.dur - g_toast.t) / 0.6f));
         float a = in * out;
-        float yoff = (1.0f - in) * -14.0f;
+        float yoff = (1.0f - in) * -14.0f + (1.0f - out) * -10.0f;
         Col fill = g_toast.kind == 1 ? Col(1.0f, 0.93f, 0.62f, a) : Col(0.99f, 0.95f, 0.84f, a);
         Col bord = g_toast.kind == 1 ? Col(0.85f, 0.60f, 0.15f, a) : Col(0.62f, 0.42f, 0.22f, a);
         panel(250, 24 + yoff, 750, 84 + yoff, fill, bord);
@@ -319,10 +363,14 @@ void drawBackButton(bool afterStory)
 {
     float pulse = afterStory ? 0.5f + 0.5f * std::sin(now() * 4.0f) : 0.0f;
     bool hover = backButtonHit(mouseX(), mouseY());
+    g_backHover += ((hover ? 1.0f : 0.0f) - g_backHover) * clamp01(dt() * 12.0f);
     if (afterStory) glow(134, 52, 120, Col(1.0f, 0.85f, 0.4f, 0.35f * pulse));
     paperShadow(4, -4, 0.3f);
     Col fill = afterStory ? Col(0.50f + 0.1f * pulse, 0.18f, 0.16f) : Col(0.35f, 0.12f, 0.12f);
-    if (hover) fill = shade(fill, 1.2f);
+    fill = shade(fill, 1.0f + 0.25f * g_backHover);
+    float lift = 2.0f * g_backHover;
+    glPushMatrix();
+    glTranslatef(0, lift, 0);
     rect(BX1, BY1, BX2, BY2, fill);
     noShadow();
     glColor4f(0.86f, 0.69f, 0.38f, 1.0f);
@@ -330,7 +378,8 @@ void drawBackButton(bool afterStory)
     glBegin(GL_LINE_LOOP);
     glVertex2f(BX1, BY1); glVertex2f(BX2, BY1); glVertex2f(BX2, BY2); glVertex2f(BX1, BY2);
     glEnd();
-    textCentered(134, 47, afterStory ? "BACK TO BOOK" : "BACK TO MENU", GLUT_BITMAP_HELVETICA_18, Col(1.0f, 0.88f, 0.65f));
+    textCentered(134, 47, afterStory ? "BACK TO BOOK" : "BACK TO MENU", GLUT_BITMAP_HELVETICA_18, Col(1.0f, 0.88f + 0.12f * g_backHover, 0.65f + 0.2f * g_backHover));
+    glPopMatrix();
 }
 
 } // namespace ui

@@ -1,8 +1,8 @@
-# PAPERLAND - Chapter 1: The Enchanted Forest
+# PAPERLAND - Chapters 1 & 2
 
 ## Build
 **Windows (MinGW / MSYS2):** double-click `build.bat`, or run  
-`g++ -std=c++11 -O2 -Iinclude src\core\*.cpp src\shared\*.cpp src\chapters\chapter1\*.cpp -o PAPERLAND.exe -lfreeglut -lopengl32 -lglu32`  
+`g++ -std=c++11 -O2 -Iinclude src\core\*.cpp src\shared\*.cpp src\chapters\chapter1\*.cpp src\chapters\chapter2\*.cpp -o PAPERLAND.exe -lfreeglut -lopengl32 -lglu32`  
 **Linux:** `make` (needs freeglut: `sudo apt install freeglut3-dev`)
 
 > The old `g++ src\*.cpp` command no longer works: sources are now in sub-folders
@@ -15,17 +15,29 @@ include/ and src/ mirror each other
   core/                 main.cpp, menu, game.cpp (chapter registry + routing), chapter.h (interface)
   shared/               used by every chapter: paper toolkit, particles, audio, book animation
   chapters/chapter1/    The Enchanted Forest - everything specific to Chapter 1
-  chapters/chapter2-4/  empty, ready for the next chapters
+  chapters/chapter2/    The Paper Village - everything specific to Chapter 2
+  chapters/chapter3-4/  empty, ready for the next chapters
 ```
 Chapter 1 is reached only through `chapters/chapter1/chapter1.h`
 (`startChapter1, updateChapter1, drawChapter1, handleChapter1Mouse / MouseMove /
 Keyboard / SpecialKey, isChapter1Complete`). Chapter 1 does not include anything
 from other chapters; `main.cpp` and the book only talk to `core/game`.
 
-**Adding Chapter 2:** create `src/chapters/chapter2/` + `include/chapters/chapter2/`,
-expose `const Chapter& chapter2()` (copy the table at the end of `chapter1.cpp`),
+**Adding a chapter (as Chapter 2 was added):** create `src/chapters/chapterN/` + `include/chapters/chapter2/`,
+expose `const Chapter& chapterN()` (copy the table at the end of `chapter1.cpp`),
 register it in `game::init()` (`src/core/game.cpp`), and add its folder to `build.bat`.
 The Makefile picks new folders up automatically.
+
+## Visual polish pass (storyline unchanged)
+Presentation only; story, characters, discoveries, puzzles and object positions are the same.
+* **Flowers** - daisy / sunflower / bluebell / fantasy variants, layered petals, centres, stems, leaves, contact shadow, individual sway, hover swell and a click wiggle (`forest_objects.cpp`).
+* **Trees and ground** - pines with scalloped tiers and facets, oaks with layered canopies, leaf-clump sway, varied grass tufts with travelling wind, a darker front ground layer.
+* **Butterflies** - four-wing shape, antennae, smooth flight paths, lean and hover. Clicking a flower excites them *cumulatively* (speed and flap rate rise, drifting toward the flower, capped at `EXCITE_MAX`, easing back over a few seconds).
+* **Birds / fox / rabbit / deer** - two-joint wing flap, per-bird flight variation; breathing, smooth ear flicks, head and tail movement.
+* **Interaction** - soft hover halo, "found it" rings, flying-icon trail, counter flash, smoother toasts, eased back-button hover, clearer hint rings.
+* **Environment** - 3-stop sky and sunlight wash, softer drifting clouds, layered waterfall + spray, river reflection, pond ripples and sparkles.
+* **Particles** - eased fade-in/out, pooled storage.
+* **Story** - dialogue panel layering (text and timing unchanged).
 
 ## Controls
 | Key / input | Action |
@@ -79,3 +91,36 @@ inside the cinematic.
 * Sound needs no files. It is generated at start-up and plays on Windows only.
   `winmm.dll` is loaded at run time, so no extra linker flag is required.
 * The window can be resized; the scene scales with it.
+
+
+---
+# Chapter 2 - The Paper Village: "The Mystery of the Missing Clock"
+
+Chapter 1 is untouched (pixel-identical frames verified). Chapter 2 is reached from START > CHAPTERS.
+Finishing it unlocks the Chapter 3 button on the chapter screen (Chapter 3 itself is still to come).
+
+## Files (`src/chapters/chapter2/`, headers in `include/chapters/chapter2/`)
+| File | Role |
+|---|---|
+| chapter2.cpp | Director: phase machine (Arrival, Clock introduction, Exploration, Puzzle, Clock repair, Restoration, Complete), input, draw order, restoration timeline |
+| village_layout.h | Positions and constants |
+| village_state | One struct holding all Chapter 2 state (gears, solved puzzles, eased world scalars) |
+| village_environment | Sky, hills, river, bridge, paths, trees, foreground, frame |
+| village_objects | Clock tower, windmill, marketplace, fountain, houses, gear art |
+| village_characters | Flick and Pip (shared art with Chapter 1), Tock, Professor Owl, villagers, birds |
+| village_effects | Sparkles, gold dust, confetti (shared particle pool) |
+| village_puzzles | Windmill, market, fountain and clock puzzles |
+| village_story | Approved dialogue (Scenes 1-4), typewriter, portraits |
+| village_interactions | HUD, gear counter, toast, reward-gear flight, Back to Book, completion panel |
+
+Shared additions: `shared/character_art` (Flick and Pip drawn for both chapters), new audio effects, `Chapter::escape` hook, `game::chapterCompleted`.
+
+## Puzzles
+* **Windmill (Golden Gear):** click each sail to turn its pitch until it lines up with its golden guide.
+* **Market (Silver Gear):** click the fruit in the order shown on the card; a wrong fruit empties the basket and restarts the order (the order changes on every retry).
+* **Fountain (Crystal Gear):** turn the stone tiles so the water runs from the tap to the fountain.
+* **Clock:** pick a gear in the tray, then click its slot (shape matches the gear). A wrong slot refuses the gear.
+Closing a puzzle unfinished loses nothing (clock placements are kept); a solved puzzle never gives a second gear.
+
+## Controls
+Mouse click / hover | **Space or Enter** next dialogue | **P** pause | **R** replay open puzzle / current scene (Replay on the completion panel) | **M** sound | **Esc** closes a puzzle, then returns to the menu | **Left / Right** Flick walks.

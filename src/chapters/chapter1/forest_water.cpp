@@ -54,6 +54,10 @@ void drawWaterfall(float a, float boost)
 
     // water sheet
     rectGradH(x - 19, botY, x + 19, topY, Col(0.58f, 0.82f, 0.96f, 0.95f), Col(0.72f, 0.92f, 1.0f, 0.95f));
+    // layered strips: a darker side band on each edge and a lighter core
+    rect(x - 19, botY, x - 13, topY, Col(0.45f, 0.72f, 0.92f, 0.55f));
+    rect(x + 13, botY, x + 19, topY, Col(0.45f, 0.72f, 0.92f, 0.55f));
+    rect(x - 5 + std::sin(t * 1.5f) * 1.5f, botY, x + 5 + std::sin(t * 1.5f) * 1.5f, topY, Col(0.85f, 0.97f, 1.0f, 0.45f));
     // lip
     ellipse(x, topY, 22, 5, Col(0.80f, 0.95f, 1.0f));
     // moving streaks
@@ -69,6 +73,11 @@ void drawWaterfall(float a, float boost)
     // foam at the base
     if (a > 0.7f)
     {
+        for (int k = 0; k < 4; k++)                                  // soft spray puffs rising and fading
+        {
+            float u = std::fmod(t * 0.7f + k * 0.25f, 1.0f);
+            glow(x + (k - 1.5f) * 12.0f, layout::WF_BASE + 6 + u * 22, 14 + 10 * u, Col(1, 1, 1, 0.30f * (1 - u)), false);
+        }
         float pulse = 1.0f + 0.08f * std::sin(t * 6.0f);
         ellipse(x, layout::WF_BASE, 30 * pulse, 8, Col(0.92f, 0.98f, 1.0f, 0.9f));
         ellipse(x - 14, layout::WF_BASE + 2, 8, 4, Col(1, 1, 1, 0.9f));
@@ -172,6 +181,9 @@ void drawRiver(float a)
     riverStrip(upTo, 12.0f, Col(0.1f, 0.06f, 0.02f, 0.18f), Col(0.1f, 0.06f, 0.02f, 0.18f), 3, -3);
     riverStrip(upTo, 10.0f, Col(0.55f, 0.42f, 0.28f), Col(0.55f, 0.42f, 0.28f), 0, 0);
     riverStrip(upTo, 0.0f, Col(0.42f, 0.74f, 0.92f), Col(0.34f, 0.64f, 0.88f), 0, 0);
+
+    // soft sky reflection down the middle of the water
+    riverStrip(upTo, -8.0f, Col(0.62f, 0.86f, 0.98f, 0.30f), Col(0.62f, 0.86f, 0.98f, 0.30f), 0, 0);
 
     // flowing highlight streaks
     for (int k = 0; k < 9; k++)
@@ -308,6 +320,18 @@ void drawPond(float a)
         float s = 0.5f + 0.5f * std::sin(t * 2.0f + i * 1.7f);
         float x = cx - 60 + i * 30;
         line(x - 8 * k, cy - 14 + (i % 2) * 18, x + 8 * k, cy - 14 + (i % 2) * 18, 1.6f, Col(1, 1, 1, 0.25f + 0.4f * s));
+    }
+    // idle ripple rings and twinkles on the surface
+    for (int i = 0; i < 2; i++)
+    {
+        float u = std::fmod(t * 0.22f + i * 0.5f, 1.0f);
+        ring(cx + (i ? 45 : -35), cy + (i ? -8 : 6), (6 + 22 * u) * k, (7 + 22 * u) * k, Col(1, 1, 1, 0.28f * (1 - u)));
+    }
+    for (int i = 0; i < 6; i++)
+    {
+        float tw = std::sin(t * 2.4f + i * 2.1f);
+        if (tw > 0.6f)
+            sparkle4(cx - 70 + i * 28 + std::sin(i * 3.1f) * 8, cy - 12 + ((i * 7) % 5) * 7, 3 + 4 * (tw - 0.6f) * 2.5f, t, Col(1, 1, 1, (tw - 0.6f) * 2.2f));
     }
     // river mouth glow
     ellipse(cx, cy + ry * 0.78f, 18 * k, 5 * k, Col(0.75f, 0.92f, 1.0f, 0.7f));

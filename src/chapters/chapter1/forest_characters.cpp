@@ -22,176 +22,13 @@ static const Col FOX_D(0.80f, 0.38f, 0.12f);
 static const Col CREAM(1.0f, 0.96f, 0.86f);
 static const Col DARK(0.22f, 0.12f, 0.08f);
 
-
-// ------------------------------------------------------------
-// FLICK THE FOX
-// ------------------------------------------------------------
-static void foxLeg(float hx, float swingDeg, bool isFar)
+// 0..1 smooth "now and then" pulse for ear flicks (a = running phase)
+static float flicker(float a)
 {
-    glPushMatrix();
-    glTranslatef(hx, 19, 0);
-    glRotatef(swingDeg, 0, 0, 1);
-    Col leg = isFar ? FOX_D : FOX;
-    rect(-3.2f, -19, 3.2f, 0, leg);
-    rect(-3.2f, -19, 3.2f, -10, isFar ? Col(0.28f, 0.16f, 0.10f) : DARK);   // dark sock
-    ellipse(1.2f, -18.5f, 5.2f, 2.6f, isFar ? Col(0.28f, 0.16f, 0.10f) : DARK);
-    glPopMatrix();
-}
-
-void drawFlick(float x, float y, float s, int dir, float walk, float jump, float talk)
-{
-    float t = now();
-    // ground shadow
-    float sh = clamp01(1.0f - jump / 160.0f);
-    ellipse(x, y - 1, 36 * s * (0.5f + 0.5f * sh), 6 * s, Col(0.10f, 0.20f, 0.08f, 0.22f * sh + 0.05f));
-
-    float moving = walk != 0.0f ? 1.0f : 0.0f;
-    float bob = moving * std::fabs(std::sin(walk * 2.0f)) * 2.5f;
-
-    glPushMatrix();
-    glTranslatef(x, y + jump, 0);
-    glScalef(dir * s, s, 1);
-
-    // tail (behind the body): chain of fluffy circles + white tip
-    float wag = std::sin(t * (moving ? 7.0f : 2.6f)) * (moving ? 7.0f : 10.0f) + (jump > 2 ? 18.0f : 0.0f);
-    glPushMatrix();
-    glTranslatef(-26, 26 + bob, 0);
-    glRotatef(wag, 0, 0, 1);
-    paperShadow(2, -2, 0.2f);
-    for (int i = 0; i < 7; i++)
-    {
-        float u = i / 6.0f;
-        float tx = -u * 38.0f, ty = u * 30.0f + std::sin(u * PI) * 6.0f;
-        float r = 7.0f + 10.5f * std::sin(clamp01(u * 1.05f) * PI * 0.9f) + 2.0f;
-        circle(tx, ty, r, u > 0.74f ? CREAM : (u > 0.45f ? FOX : FOX_D));
-    }
-    noShadow();
-    glPopMatrix();
-
-    // far legs
-    float ph = walk;
-    foxLeg(-17, std::sin(ph + PI) * 28 * moving - jump * 0.2f, true);
-    foxLeg(15, std::sin(ph) * 28 * moving + jump * 0.25f, true);
-
-    // body
-    paperShadow(3, -3, 0.22f);
-    ellipse(0, 28 + bob, 31, 15.5f, FOX);
-    noShadow();
-    ellipse(2, 19 + bob, 24, 7, CREAM);
-    ellipse(-8, 36 + bob, 17, 6, Col(1, 1, 1, 0.13f));
-    ellipse(22, 25 + bob, 10, 11, CREAM);                       // white chest
-
-    // near legs
-    foxLeg(-9, std::sin(ph) * 28 * moving - jump * 0.2f, false);
-    foxLeg(23, std::sin(ph + PI) * 28 * moving + jump * 0.25f, false);
-
-    // head
-    float headTilt = std::sin(t * 1.3f) * 2.5f + talk * std::sin(t * 13.0f) * 3.5f - (jump > 2 ? 8.0f : 0.0f);
-    glPushMatrix();
-    glTranslatef(36, 44 + bob, 0);
-    glRotatef(headTilt, 0, 0, 1);
-    // ears
-    float twitch = std::sin(t * 5.0f) > 0.97f ? 8.0f : 0.0f;
-    tri(-11, 8, -3, 29 + twitch * 0.2f, 6, 11, FOX_D);
-    tri(-8, 10, -3, 22, 2, 11, Col(0.30f, 0.17f, 0.10f));
-    tri(2, 9, 12, 29, 15, 7, FOX);
-    tri(5, 10, 11, 22, 13, 9, Col(0.36f, 0.20f, 0.12f));
-    paperShadow(2, -2, 0.2f);
-    ellipse(0, 0, 16, 13.5f, FOX);
-    noShadow();
-    // white cheeks
-    float ch[] = { -9, -4, 8, -11, 22, -9, 12, -2, -2, 1 };
-    poly(ch, 5, CREAM);
-    // snout
-    tri(8, 8, 8, -9, 33, -3, FOX);
-    tri(8, -9, 33, -3, 14, -5, CREAM);
-    circle(33, -3, 3.0f, DARK);
-    // eye with blink
-    float blink = std::fmod(t, 4.3f) > 4.15f ? 0.12f : 1.0f;
-    ellipse(11, 4, 2.7f, 3.0f * blink, DARK);
-    circle(11.8f, 5.2f, 0.9f * blink, Col(1, 1, 1));
-    // mouth when talking
-    if (talk > 0.05f)
-    {
-        float open = std::fabs(std::sin(t * 13.0f)) * talk;
-        ellipse(21, -6.5f, 5.0f, 1.0f + 3.0f * open, Col(0.35f, 0.10f, 0.08f));
-    }
-    else line(16, -6.2f, 25, -6.0f, 1.0f, Col(0.35f, 0.15f, 0.10f, 0.7f));
-    glPopMatrix();
-
-    glPopMatrix();
-}
-
-// ------------------------------------------------------------
-// PIP THE RABBIT
-// ------------------------------------------------------------
-void drawPip(float x, float y, float s, int dir, float hop, float jump, float talk)
-{
-    float t = now();
-    float sh = clamp01(1.0f - jump / 90.0f);
-    ellipse(x, y - 1, 24 * s * (0.55f + 0.45f * sh), 5 * s, Col(0.10f, 0.20f, 0.08f, 0.22f * sh + 0.05f));
-
-    // squash on landing / stretch in the air
-    float stretch = jump > 3 ? 1.12f : 1.0f - 0.10f * hop;
-    float squash = jump > 3 ? 0.90f : 1.0f + 0.10f * hop;
-
-    Col fur(0.97f, 0.95f, 0.92f), furD(0.84f, 0.80f, 0.78f), pink(1.0f, 0.70f, 0.78f);
-
-    glPushMatrix();
-    glTranslatef(x, y + jump, 0);
-    glScalef(dir * s * squash, s * stretch, 1);
-
-    // tail
-    circle(-19, 17, 7.5f, Col(1, 1, 1));
-    // hind foot + haunch
-    paperShadow(2, -2, 0.2f);
-    ellipse(-5, 18, 17, 15, fur);
-    noShadow();
-    ellipse(-8, 21, 11, 9, furD);
-    ellipse(3, 3.5f, 14, 5, jump > 3 ? furD : fur);
-    // front paws
-    ellipse(14, 4, 5, 3.4f, fur);
-    // body front
-    paperShadow(2, -2, 0.2f);
-    ellipse(8, 22, 14, 17, fur);
-    noShadow();
-    ellipse(11, 16, 8, 9, Col(1.0f, 0.98f, 0.95f));
-
-    // head
-    float bob = std::sin(t * 2.0f) * 0.8f;
-    glPushMatrix();
-    glTranslatef(15, 40 + bob, 0);
-    glRotatef(talk * std::sin(t * 14.0f) * 3.0f, 0, 0, 1);
-    // ears: long, with a lazy flick
-    float flick = std::sin(t * 1.7f) > 0.94f ? 14.0f : 0.0f;
-    glPushMatrix(); glTranslatef(-3, 8, 0); glRotatef(18 - 4 + flick, 0, 0, 1);
-    ellipse(0, 18, 5.2f, 19, furD);
-    ellipse(0, 18, 3.0f, 15, pink);
-    glPopMatrix();
-    glPushMatrix(); glTranslatef(5, 9, 0); glRotatef(-12 + flick * 0.5f, 0, 0, 1);
-    ellipse(0, 18, 5.2f, 19, fur);
-    ellipse(0, 18, 3.0f, 15, pink);
-    glPopMatrix();
-    paperShadow(2, -2, 0.2f);
-    circle(0, 0, 12.5f, fur);
-    noShadow();
-    // cheeks + muzzle
-    circle(4, -5, 6.5f, Col(1, 0.99f, 0.97f));
-    circle(-4, -2, 3.2f, Col(1.0f, 0.78f, 0.82f, 0.7f));
-    // nose twitch
-    float nz = 1.0f + 0.25f * std::sin(t * 9.0f);
-    tri(10, -1, 15.5f, 0.5f, 11, 2.5f * nz, pink);
-    float blink = std::fmod(t, 5.1f) > 4.95f ? 0.1f : 1.0f;
-    ellipse(6.5f, 4.5f, 2.2f, 2.8f * blink, DARK);
-    circle(7.2f, 5.6f, 0.8f * blink, Col(1, 1, 1));
-    // whiskers
-    line(11, -1, 22, 2, 0.9f, Col(0.5f, 0.45f, 0.45f, 0.7f));
-    line(11, -2.5f, 22, -3.5f, 0.9f, Col(0.5f, 0.45f, 0.45f, 0.7f));
-    if (talk > 0.05f)
-        ellipse(12, -6, 2.2f, 0.8f + 2.0f * std::fabs(std::sin(t * 14.0f)) * talk, Col(0.55f, 0.2f, 0.25f));
-    glPopMatrix();
-
-    glPopMatrix();
+    float p = (std::sin(a) - 0.88f) / 0.12f;
+    if (p < 0.0f) return 0.0f;
+    if (p > 1.0f) p = 1.0f;
+    return p * p * (3.0f - 2.0f * p);
 }
 
 // ------------------------------------------------------------
@@ -214,7 +51,7 @@ void drawDeer(float x, float y, float s, int dir, float walk, float headDown,
     float t = now();
     ellipse(x, y - 1, 42 * s, 7 * s, Col(0.10f, 0.20f, 0.08f, 0.24f));
     float moving = walk != 0.0f ? 1.0f : 0.0f;
-    float bob = moving * std::fabs(std::sin(walk * 2)) * 1.6f;
+    float bob = moving * std::fabs(std::sin(walk * 2)) * 1.6f + std::sin(t * 1.5f) * 0.5f * (1.0f - moving);   // breathing
 
     glPushMatrix();
     glTranslatef(x, y, 0);
@@ -227,7 +64,7 @@ void drawDeer(float x, float y, float s, int dir, float walk, float headDown,
     deerLeg(22, std::sin(walk) * 22 * moving);
 
     // tail
-    tri(-33, 66 + bob, -45, 78 + bob, -30, 80 + bob, CREAM);
+    tri(-33, 66 + bob, -45 + std::sin(t * 2.2f) * 1.5f, 78 + bob + flicker(t * 0.6f) * 5.0f, -30, 80 + bob, CREAM);
 
     // body
     paperShadow(3, -3, 0.2f);
@@ -254,7 +91,7 @@ void drawDeer(float x, float y, float s, int dir, float walk, float headDown,
     glTranslatef(4, 36, 0);
     glRotatef(headRot, 0, 0, 1);
     // antlers
-    float tw = std::sin(t * 4.0f) > 0.96f ? 6.0f : 0.0f;
+    float tw = flicker(t * 0.8f + 0.5f) * 8.0f + std::sin(t * 1.4f) * 1.2f;
     Col ant(0.52f, 0.36f, 0.20f);
     float a1[] = { -3, 8, -8, 22, -4, 36 };
     float a1b[] = { -7, 21, -15, 28 };
@@ -287,26 +124,36 @@ void drawDeer(float x, float y, float s, int dir, float walk, float headDown,
 // ------------------------------------------------------------
 void drawButterflyShape(float x, float y, float s, float flap, const Col& wing)
 {
-    float f = 0.25f + 0.75f * std::fabs(flap);
+    // flap: -1..1.  Wings fold toward the body (scale x) as they close.
+    float f = 0.22f + 0.78f * std::fabs(flap);
+    Col wd = shade(wing, 0.80f);
+    Col pale = mix(wing, Col(1, 1, 1), 0.55f);
     glPushMatrix();
     glTranslatef(x, y, 0);
     glScalef(s, s, 1);
-    Col wd = shade(wing, 0.8f);
     for (int side = -1; side <= 1; side += 2)
     {
         glPushMatrix();
         glScalef(side * f, 1, 1);
         paperShadow(1.5f, -1.5f, 0.2f);
-        leafShape(1, 1, 15, 14, 40, wing);
-        leafShape(1, -1, 11, 10, -45, wd);
+        leafShape(1, 1, 17, 15, 38, wing);              // upper wing (large)
+        leafShape(1, -1, 12, 11, -48, wd);              // lower wing (small)
         noShadow();
-        circle(8, 6, 2.4f, Col(1, 1, 1, 0.85f));
-        circle(5, -6, 1.7f, Col(1, 1, 0.8f, 0.85f));
+        leafShape(3, 2, 11, 7, 38, pale);               // inner pale band
+        circle(10, 7.5f, 2.6f, Col(1, 1, 1, 0.88f));    // wing spots
+        circle(7, -7, 1.9f, Col(1, 1, 0.8f, 0.88f));
+        circle(5, 3, 1.3f, shade(wing, 0.65f));
         glPopMatrix();
     }
-    ellipse(0, 0, 1.6f, 7, Col(0.25f, 0.15f, 0.12f));
-    line(0, 6, -3, 12, 0.8f, Col(0.25f, 0.15f, 0.12f));
-    line(0, 6, 3, 12, 0.8f, Col(0.25f, 0.15f, 0.12f));
+    Col bodyC(0.25f, 0.15f, 0.12f);
+    ellipse(0, 0, 1.7f, 7.5f, bodyC);
+    circle(0, 7.5f, 1.8f, bodyC);
+    float an1[] = { -0.5f, 8.5f, -3.0f, 13.0f, -6.0f, 14.5f };
+    float an2[] = { 0.5f, 8.5f, 3.0f, 13.0f, 6.0f, 14.5f };
+    ribbonTaper(an1, 3, 0.9f, 0.4f, bodyC);
+    ribbonTaper(an2, 3, 0.9f, 0.4f, bodyC);
+    circle(-6.0f, 14.5f, 0.9f, bodyC);
+    circle(6.0f, 14.5f, 0.9f, bodyC);
     glPopMatrix();
 }
 
@@ -316,15 +163,21 @@ void drawBirdShape(float x, float y, float s, int dir, float flap)
     glTranslatef(x, y, 0);
     glScalef(dir * s, s, 1);
     Col body(0.98f, 0.97f, 0.95f), wing(0.55f, 0.68f, 0.92f), wingN(0.40f, 0.55f, 0.88f);
-    leafShape(-1, 1, 15, 7, 20 + 85 * flap, shade(wing, 0.85f));      // far wing
-    tri(-6, 1, -15, 4, -14, -2, wingN);                              // tail
+    // body pitches a little with the stroke
+    glRotatef(-flap * 4.0f, 0, 0, 1);
+    float up = 20.0f + 78.0f * flap;                       // inner wing
+    float tipA = up + 34.0f * (-flap) * 0.9f - 6.0f;       // the tip lags behind (bends)
+    leafShape(-1, 1, 11, 6, up, shade(wing, 0.85f));                  // far wing, inner
+    leafShape(-1 + std::cos(up * PI / 180.0f) * 10, 1 + std::sin(up * PI / 180.0f) * 10, 9, 4.5f, tipA, shade(wingN, 0.9f));
+    tri(-6, 1, -15, 4 - flap * 2.0f, -14, -2 - flap * 2.0f, wingN);   // tail
     paperShadow(1.5f, -1.5f, 0.18f);
     ellipse(0, 0, 7, 4.2f, body);
     circle(6, 1.8f, 3.1f, body);
     noShadow();
     tri(8.5f, 2.4f, 12.5f, 1.0f, 8.5f, 0.2f, Col(1.0f, 0.65f, 0.2f));
     circle(6.9f, 2.5f, 0.8f, DARK);
-    leafShape(-2, 1, 16, 8, 20 + 85 * flap, wing);                    // near wing
+    leafShape(-2, 1, 11, 7.5f, up, wing);                             // near wing, inner
+    leafShape(-2 + std::cos(up * PI / 180.0f) * 10, 1 + std::sin(up * PI / 180.0f) * 10, 9, 5, tipA, wingN);
     glPopMatrix();
 }
 
@@ -334,8 +187,9 @@ void drawBirdShape(float x, float y, float s, int dir, float flap)
 struct Fox { float x, targetX, y, vy, jump, walk; int dir; bool hasTarget; };
 struct Rabbit { float x, y, jump, vy; int dir; int hopsLeft; float hopT, hop; float homeX; };
 struct Deer { float x, y; int dir; float lookT, grazeT, nextGraze, walk; };
-struct Butterfly { float px, py, cx, cy, ph, speed; Col c; int state; float t, vx, vy; };
-struct Bird { float ox, oy, ph; };
+struct Butterfly { float px, py, cx, cy, ph, speed; Col c; int state; float t, vx, vy;
+                   float pt, lean, flapPh; };
+struct Bird { float ox, oy, ph, rate, bobAmp, bobFreq; };
 
 static Fox g_fox;
 static Rabbit g_rabbit;
@@ -343,6 +197,9 @@ static Deer g_deer;
 static Butterfly g_bf[3];
 static std::vector<Bird> g_birds;
 static float g_flockX = 0, g_flockY = 440, g_flockBoost = 0, g_flockSpeed = 24;
+static float g_excite = 0.0f;                       // butterflies stirred up by flower clicks (0..EXCITE_MAX)
+static float g_attractX = 0, g_attractY = 0, g_attractW = 0;   // where the last flower was clicked
+static const float EXCITE_MAX = 2.2f;
 static float g_arrive = 0.0f;                       // current arrival amount
 static float g_birdAmt = 0.0f, g_bfAmt = 0.0f;
 
@@ -368,6 +225,7 @@ void initCharacters()
         b.px = b.cx; b.py = b.cy;
         b.ph = rnd(0, 6.28f); b.speed = rnd(0.7f, 1.1f);
         b.c = bc[i]; b.state = 0; b.t = 0; b.vx = b.vy = 0;
+        b.pt = 0.0f; b.lean = 0.0f; b.flapPh = b.ph * 1.7f;
     }
 
     g_birds.clear();
@@ -375,10 +233,12 @@ void initCharacters()
     for (int i = 0; i < 5; i++)
     {
         Bird b; b.ox = off[i][0]; b.oy = off[i][1]; b.ph = i * 0.9f;
+        b.rate = 0.92f + 0.06f * (float)((i * 3) % 5); b.bobAmp = 2.2f + 0.7f * (float)(i % 3); b.bobFreq = 1.1f + 0.17f * (float)i;
         g_birds.push_back(b);
     }
     g_flockX = layout::L + 150; g_flockY = 452; g_flockBoost = 0; g_flockSpeed = 24;
     g_arrive = 0; g_birdAmt = 0; g_bfAmt = 0;
+    g_excite = 0.0f; g_attractW = 0.0f;
 }
 
 void updateCharacters(float dt)
@@ -436,22 +296,38 @@ void updateCharacters(float dt)
     if (d.grazeT > 0.0f) d.grazeT -= dt;
 
     // ---------------- butterflies ----------------
+    // excitement builds with every flower click (up to EXCITE_MAX) and
+    // fades back slowly, so the speed-up is smooth and never runaway.
+    g_excite = g_excite - dt * 0.18f < 0.0f ? 0.0f : g_excite - dt * 0.18f;
+    g_attractW = g_attractW - dt * 0.25f < 0.0f ? 0.0f : g_attractW - dt * 0.25f;
+    float speedMul = 1.0f + 0.75f * g_excite;                    // 1.0 .. 2.65
     for (int i = 0; i < 3; i++)
     {
         Butterfly& b = g_bf[i];
         b.t += dt;
-        float tx = b.cx + std::sin(t * 0.6f * b.speed + b.ph) * 85.0f;
-        float ty = b.cy + std::cos(t * 0.9f * b.speed + b.ph * 1.7f) * 32.0f;
+        b.pt += dt * speedMul;                                    // path time: speed changes never make it jump
+        float tx = b.cx + std::sin(b.pt * 0.6f * b.speed + b.ph) * 85.0f + std::sin(b.pt * 1.7f + b.ph) * 10.0f;
+        float ty = b.cy + std::cos(b.pt * 0.9f * b.speed + b.ph * 1.7f) * 32.0f + std::sin(b.pt * 2.6f + b.ph) * 5.0f;
+        if (g_attractW > 0.0f)                                    // drift toward the clicked flower
+        {
+            float w = 0.45f * smooth(clamp01(g_attractW));
+            tx += (g_attractX + (i - 1) * 34.0f - tx) * w;
+            ty += (g_attractY + 26.0f + i * 9.0f - ty) * w;
+        }
         if (b.state == 0)
         {
-            float k = clamp01(dt * 2.0f);
+            float oldX = b.px;
+            float k = clamp01(dt * (2.0f + 0.8f * g_excite));
             b.px += (tx - b.px) * k;
             b.py += (ty - b.py) * k;
+            float vx = dt > 0.0f ? (b.px - oldX) / dt : 0.0f;
+            b.lean += (clampf(vx * 0.35f, -22.0f, 22.0f) - b.lean) * clamp01(dt * 5.0f);
         }
         else if (b.state == 1)                // fleeing
         {
             b.vx += 260.0f * dt; b.vy += 200.0f * dt;
             b.px += b.vx * dt; b.py += b.vy * dt;
+            b.lean = -18.0f;
             if (b.px > layout::R + 30 || b.py > layout::T + 30)
             {
                 b.state = 2; b.t = 0;
@@ -465,6 +341,9 @@ void updateCharacters(float dt)
                 b.px = layout::L - 20; b.py = rnd(300, 420);
             }
         }
+        // wing-beat phase accumulates, so flap speed changes stay smooth
+        float rate = (b.state == 1 ? 24.0f : 11.0f) * (1.0f + 0.35f * g_excite);
+        b.flapPh += dt * rate;
     }
 
     // ---------------- birds ----------------
@@ -493,8 +372,10 @@ void drawBirds(float a)
     for (size_t i = 0; i < g_birds.size(); i++)
     {
         const Bird& b = g_birds[i];
-        float flap = std::sin(t * rate + b.ph);
-        float bob = std::sin(t * 1.3f + b.ph) * 3.0f;
+        // an up-stroke is quicker than the down-stroke: skew the wave
+        float ph = t * rate * b.rate + b.ph;
+        float flap = std::sin(ph + 0.35f * std::sin(ph));
+        float bob = std::sin(t * b.bobFreq + b.ph) * b.bobAmp + std::sin(t * 0.37f + b.ph * 2.0f) * 4.0f;
         drawBirdShape(g_flockX + b.ox, g_flockY + b.oy + bob, 1.1f * easeOutBack(a), 1, flap);
     }
 }
@@ -507,9 +388,20 @@ void drawButterflies(float a)
     {
         const Butterfly& b = g_bf[i];
         if (b.state == 2) continue;
-        float rate = b.state == 1 ? 24.0f : 11.0f;
-        drawButterflyShape(b.px, b.py, 1.15f * easeOutBack(a), std::sin(t * rate + b.ph), b.c);
+        float hover = std::sin(t * 2.1f + b.ph) * 2.5f;           // gentle floating
+        float sc = 1.15f * easeOutBack(a);
+        glPushMatrix();
+        glTranslatef(b.px, b.py + hover, 0);
+        glRotatef(-b.lean, 0, 0, 1);                              // lean into the flight direction
+        drawButterflyShape(0, 0, sc, std::sin(b.flapPh), b.c);
+        glPopMatrix();
     }
+}
+
+void flowerClicked(float x, float y)
+{
+    g_excite = g_excite + 0.55f > EXCITE_MAX ? EXCITE_MAX : g_excite + 0.55f;
+    g_attractX = x; g_attractY = y; g_attractW = 1.0f;
 }
 
 void drawGroundCharacters(float a)
