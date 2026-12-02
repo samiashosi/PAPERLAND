@@ -201,4 +201,68 @@ void drawPip(float x, float y, float s, int dir, float hop, float jump, float ta
     glPopMatrix();
 }
 
+
+// ------------------------------------------------------------
+// TOCK THE MOUSE (same design as Chapter 2).  walk = walk-cycle
+// phase, wave = raised-arm angle (deg), look = ear/head perk 0..1
+// ------------------------------------------------------------
+static void tockEyes(float x, float y, float gap, float r, float t)
+{
+    bool blink = std::fmod(t, 3.6f) > 3.45f;
+    Col d(0.15f, 0.08f, 0.05f);
+    if (blink)
+    {
+        line(x - gap - r, y, x - gap + r, y, 1.3f, d);
+        line(x + gap - r, y, x + gap + r, y, 1.3f, d);
+    }
+    else
+    {
+        circle(x - gap, y, r, d); circle(x + gap, y, r, d);
+        circle(x - gap + r * 0.3f, y + r * 0.35f, r * 0.35f, Col(1, 1, 1));
+        circle(x + gap + r * 0.3f, y + r * 0.35f, r * 0.35f, Col(1, 1, 1));
+    }
+}
+
+void drawTock(float x, float y, float s, int dir, float walk, float jump, float talk, float wave, float look)
+{
+    float t = now();
+    float breath = std::sin(t * 2.0f) * 0.6f;
+    float sw = walk != 0.0f ? std::sin(walk) : 0.0f;
+    glPushMatrix();
+    glTranslatef(x, y + jump, 0);
+    glScalef((float)dir * s, s, 1);
+    Col fur(0.74f, 0.72f, 0.78f), furD(0.60f, 0.58f, 0.66f), pink(1.0f, 0.74f, 0.80f), vest(0.28f, 0.52f, 0.72f), brass(0.88f, 0.66f, 0.24f);
+    ellipse(2, 0, 20, 4.5f, Col(0, 0, 0, 0.2f));
+    float tl[] = { -10, 14, -22, 10 + std::sin(t * 2.5f) * 3, -30, 20 + std::sin(t * 2.0f) * 4, -26, 30 };
+    ribbonTaper(tl, 4, 3.0f, 1.0f, pink);
+    // legs swing while walking
+    glPushMatrix(); glTranslatef(-5, 11, 0); glRotatef(sw * 22.0f, 0, 0, 1); rect(-2.5f, -11, 2.5f, 0, furD); ellipse(0, -10, 6, 3, Col(0.40f, 0.28f, 0.20f)); glPopMatrix();
+    glPushMatrix(); glTranslatef(5, 11, 0); glRotatef(-sw * 22.0f, 0, 0, 1); rect(-2.5f, -11, 2.5f, 0, furD); ellipse(0, -10, 6, 3, Col(0.40f, 0.28f, 0.20f)); glPopMatrix();
+    paperShadow(1.5f, -1.5f, 0.2f);
+    roundRect(-11, 9, 11, 33 + breath, 6, fur);
+    noShadow();
+    roundRect(-11, 9, 11, 24, 5, vest);
+    rect(-8, 22, -5, 33, vest); rect(5, 22, 8, 33, vest);
+    circle(-6.5f, 24, 1.6f, brass); circle(6.5f, 24, 1.6f, brass);
+    rect(-11, 14, 11, 17, Col(0.45f, 0.30f, 0.18f));
+    rect(6, 10, 10, 17, brass);
+    ellipse(-12, 24, 3.5f, 7, fur);
+    glPushMatrix(); glTranslatef(12, 28, 0); glRotatef(-wave, 0, 0, 1); ellipse(2, -2, 3.5f, 7, fur); glPopMatrix();
+    float hy = 42 + breath + 1.5f * look;
+    float ear = std::sin(t * 3.0f) * 2.0f * look + (std::fmod(t, 4.0f) > 3.8f ? 3.0f : 0.0f);   // ear twitch
+    circle(-9, hy + 9 + ear * 0.3f, 8.5f, fur); circle(9, hy + 9 - ear * 0.3f, 8.5f, fur);
+    circle(-9, hy + 9 + ear * 0.3f, 5.2f, pink); circle(9, hy + 9 - ear * 0.3f, 5.2f, pink);
+    circle(0, hy, 11.5f, fur);
+    ellipse(2, hy - 4, 6.5f, 4.5f, Col(0.92f, 0.88f, 0.90f));
+    circle(6.8f, hy - 2, 1.8f, pink);
+    tockEyes(0, hy + 2, 4.0f, 1.5f, t + 1.3f);
+    if (talk > 0.15f) ellipse(1.5f, hy - 6.5f, 2.4f, 1.0f + 2.0f * talk, Col(0.55f, 0.15f, 0.15f));
+    else line(-0.7f, hy - 6.5f, 3.7f, hy - 7.1f, 1.1f, Col(0.40f, 0.18f, 0.14f));
+    rect(0.2f, hy - 9.5f, 2.2f, hy - 7.5f, Col(1, 1, 1));
+    ring(-4.5f, hy + 9.5f, 3.0f, 4.6f, brass); ring(4.5f, hy + 9.5f, 3.0f, 4.6f, brass);
+    circle(-4.5f, hy + 9.5f, 3.0f, Col(0.70f, 0.88f, 0.96f, 0.8f)); circle(4.5f, hy + 9.5f, 3.0f, Col(0.70f, 0.88f, 0.96f, 0.8f));
+    line(-11, hy + 9, 11, hy + 9, 1.4f, Col(0.40f, 0.28f, 0.18f));
+    line(5, hy - 4, 14, hy - 3, 0.8f, Col(0.4f, 0.36f, 0.4f)); line(5, hy - 5, 14, hy - 7, 0.8f, Col(0.4f, 0.36f, 0.4f));
+    glPopMatrix();
+}
 } // namespace chara

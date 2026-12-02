@@ -98,7 +98,7 @@ inside the cinematic.
 
 Chapter 1 is untouched (pixel-identical frames verified). Chapter 2 is reached from START > CHAPTERS.
 **START** plays Chapter 1 and, once it is finished, asks whether to continue to Chapter 2 (CHAPTERS still lets you pick either chapter directly).
-Finishing Chapter 2 unlocks the Chapter 3 button on the chapter screen (Chapter 3 itself is still to come).
+Finishing Chapter 2 unlocks the Chapter 3 button on the chapter screen. With START, Chapter 2 also offers to continue to Chapter 3.
 
 ## Files (`src/chapters/chapter2/`, headers in `include/chapters/chapter2/`)
 | File | Role |
@@ -131,3 +131,30 @@ Closing a puzzle unfinished loses nothing (clock placements are kept); a solved 
 
 ## Controls
 Mouse click / hover | **Space or Enter** next dialogue | **P** pause | **R** replay open puzzle / current scene (Replay on the completion panel) | **M** sound | **Esc** closes a puzzle, then returns to the menu | **Left / Right** Flick walks.
+
+
+# Chapter 3 - The Magical Castle: "The Secret Behind the Castle"
+
+Chapters 1 and 2 are unchanged (Chapter 1 frames pixel-identical, Chapter 2 script passes). Core changes are limited to registering the chapter,
+the Chapter 3 menu button (unlocked by finishing Chapter 2) and a "continue to next chapter?" prompt shared by Chapters 1 and 2.
+Shared art gained `chara::drawTock` (Chapter 2's own Tock is untouched).
+
+**Flow (phases):** CASTLE_UNFOLDING (12 pop-up steps: sky, mountains, trees, walls, main building, front towers, back towers, roofs/flags,
+entrance/drawbridge, river/foreground, heroes enter, dragon enters) > INTRODUCTION > BRIDGE_CLOSED (click the drawbridge) > BRIDGE_OPENING >
+DRAGON_ENCOUNTER > TREASURE_WAITING (rocks slide away; click the chest) > TREASURE_OPENING > CASTLE_AWAKENING (windows light one by one) >
+PORTAL_APPEARING (click the portal) > CHAPTER_COMPLETED (camera pulls away, fade, "PAPERLAND - THE END", book closes).
+The chest ignores clicks until the dragon scene and the chest dialogue are finished, so the ending cannot be triggered early.
+
+**Extras:** click the dragon for a fire breath, click clouds / moon / pines / flowers / the moat / heroes / the castle for small reactions.
+Keys: Space/Enter = next line, P = pause, M = mute, R = restart the chapter, Esc = menu. Click while the castle unfolds to speed it up.
+
+| Module (src/chapters/chapter3) | Role |
+|---|---|
+| chapter3 | Director: phase machine, camera, input, `Chapter` table |
+| castle_state / castle_layout | State struct and all coordinates |
+| castle_environment | Sky, moon, clouds, mountains, pines, moat, path, foreground |
+| castle_objects | Castle, towers, roofs, windows, flags, drawbridge, chest |
+| castle_characters | Flick, Pip, Tock (shared art) and the Castle Dragon |
+| castle_effects | Stars, particles, fire, ripples, light overlay, portal |
+| castle_story | Dialogue panel (typewriter, portraits) |
+| castle_interactions | Hit tests, hover tag, hints, toast, Back button, ending card |

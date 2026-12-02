@@ -2,12 +2,15 @@
 // game.cpp - chapter registry and routing
 // ============================================================
 #include <GL/freeglut.h>
+#include <cstdio>
+#include <string>
 #include "core/game.h"
 #include "shared/paper.h"
 #include "core/chapter.h"
 #include "shared/book_animation.h"
 #include "chapters/chapter1/chapter1.h"
 #include "chapters/chapter2/chapter2.h"
+#include "chapters/chapter3/chapter3.h"
 
 namespace game
 {
@@ -15,7 +18,7 @@ static const Chapter* g_chapters[MAX_CHAPTERS] = { 0, 0, 0, 0 };
 static int g_active = 1;
 static bool g_done[MAX_CHAPTERS] = { false, false, false, false };
 
-// "continue to Chapter 2?" prompt after Chapter 1 when the player used START
+// "continue to the next chapter?" prompt after Chapter 1 and Chapter 2 when the player used START
 static bool  g_seq = false, g_prompt = false, g_promptShown = false;
 static float g_promptWait = 0.0f, g_promptT = 0.0f;
 static const float PR_X1 = 300, PR_X2 = 700, PR_Y1 = 210, PR_Y2 = 440;
@@ -27,7 +30,7 @@ void init()
 {
     g_chapters[0] = &chapter1();         // Chapter 1: The Enchanted Forest
     g_chapters[1] = &chapter2();      // Chapter 2: The Paper Village
-    // g_chapters[2] = &chapter3();
+    g_chapters[2] = &chapter3();      // Chapter 3: The Magical Castle
     // g_chapters[3] = &chapter4();
 
     // the book shows whichever chapter is active
@@ -46,15 +49,19 @@ int activeChapter() { return g_active; }
 void beginSequence(bool on) { g_seq = on; g_prompt = false; g_promptShown = false; g_promptWait = 0; }
 bool promptActive() { return g_prompt; }
 
-static void continueToChapter2()
+static bool nextBuilt() { return g_active < MAX_CHAPTERS && g_chapters[g_active] != 0; }
+
+static void continueToNext()
 {
-    g_prompt = false; g_seq = false;
-    if (selectChapter(2)) startBookAnimation();       // the book re-opens on Chapter 2
+    g_prompt = false; g_promptShown = false; g_promptWait = 0;
+    int next = g_active + 1;
+    g_seq = (next < MAX_CHAPTERS && g_chapters[next] != 0);        // keep offering until the last built chapter
+    if (selectChapter(next)) startBookAnimation();                 // the book re-opens on the next chapter
 }
 
 void start()
 {
-    if (g_active == 1) { g_prompt = false; g_promptShown = false; g_promptWait = 0; }
+    g_prompt = false; g_promptShown = false; g_promptWait = 0;
     if (current() && current()->start) current()->start();
 }
 void update()
@@ -62,7 +69,7 @@ void update()
     if (current() && current()->update) current()->update();
     if (current() && current()->isComplete && current()->isComplete()) g_done[g_active - 1] = true;
 
-    if (g_seq && g_active == 1 && !g_promptShown && current() && current()->isComplete && current()->isComplete())
+    if (g_seq && nextBuilt() && !g_promptShown && current() && current()->isComplete && current()->isComplete())
     {
         g_promptWait += pl::dt();
         if (g_promptWait > 4.0f) { g_prompt = true; g_promptShown = true; g_promptT = 0; }   // after the "light has returned" message
@@ -82,9 +89,12 @@ void drawPrompt()
     panel(PR_X1, PR_Y1, PR_X2, PR_Y2, Col(0.99f, 0.93f, 0.76f), Col(0.66f, 0.43f, 0.22f));
     noShadow();
     glow(500, 410, 120, Col(1.0f, 0.88f, 0.45f, 0.3f));
-    textCentered(500, 400, "CHAPTER 1 COMPLETE", GLUT_BITMAP_TIMES_ROMAN_24, Col(0.42f, 0.18f, 0.12f));
-    textCentered(500, 366, "The forest is bright again.", GLUT_BITMAP_HELVETICA_18, Col(0.50f, 0.32f, 0.18f));
-    textCentered(500, 336, "Continue to Chapter 2: The Paper Village?", GLUT_BITMAP_HELVETICA_18, Col(0.40f, 0.26f, 0.14f));
+    char head[48];
+    snprintf(head, sizeof head, "CHAPTER %d COMPLETE", g_active);
+    std::string next = std::string("Continue to ") + (nextBuilt() ? g_chapters[g_active]->title : "the next chapter") + "?";
+    textCentered(500, 400, head, GLUT_BITMAP_TIMES_ROMAN_24, Col(0.42f, 0.18f, 0.12f));
+    textCentered(500, 366, g_active == 1 ? "The forest is bright again." : "The village is alive again.", GLUT_BITMAP_HELVETICA_18, Col(0.50f, 0.32f, 0.18f));
+    textCentered(500, 336, next, GLUT_BITMAP_HELVETICA_18, Col(0.40f, 0.26f, 0.14f));
     textCentered(500, 306, "(Y / Enter = yes,  N / Esc = stay here)", GLUT_BITMAP_HELVETICA_12, Col(0.55f, 0.40f, 0.26f));
     for (int i = 0; i < 2; i++)
     {
@@ -101,7 +111,7 @@ void drawPrompt()
 bool promptClick(float x, float y)
 {
     if (!g_prompt || g_promptT < 0.4f) return true;
-    if (pl::inRect(x, y, YES_X1, BT_Y1, YES_X2, BT_Y2)) continueToChapter2();
+    if (pl::inRect(x, y, YES_X1, BT_Y1, YES_X2, BT_Y2)) continueToNext();
     else if (pl::inRect(x, y, NO_X1, BT_Y1, NO_X2, BT_Y2)) g_prompt = false;
     return true;
 }
@@ -123,7 +133,7 @@ void key(unsigned char k)
 {
     if (g_prompt)
     {
-        if (k == 13 || k == 'y' || k == 'Y') continueToChapter2();
+        if (k == 13 || k == 'y' || k == 'Y') continueToNext();
         else if (k == 'n' || k == 'N') g_prompt = false;
         return;
     }

@@ -13,6 +13,8 @@
 namespace chara
 {
     void drawFlick(float x, float y, float s, int dir, float walk, float jump, float talk);
+    // Tock the mouse (Chapter 2 design); wave = raised arm angle in degrees, look = 0..1 perk
+    void drawTock(float x, float y, float s, int dir, float walk, float jump, float talk, float wave, float look);
     void drawPip(float x, float y, float s, int dir, float hop, float jump, float talk);
 }
 

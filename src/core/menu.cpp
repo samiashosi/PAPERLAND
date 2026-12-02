@@ -391,8 +391,8 @@ void drawChaptersScreen()
 
     drawButton(300, 345, 400, 65, "CHAPTER 1 - THE ENCHANTED FOREST");
     drawButton(300, 245, 400, 65, "CHAPTER 2 - THE PAPER VILLAGE");
-    // Chapter 3 unlocks once Chapter 2 has been completed (the chapter itself is still to come)
-    drawButton(300, 150, 400, 65, game::chapterCompleted(2) ? "CHAPTER 3 - COMING SOON" : "CHAPTER 3 - LOCKED");
+    // Chapter 3 unlocks once Chapter 2 has been completed
+    drawButton(300, 150, 400, 65, game::chapterCompleted(2) ? "CHAPTER 3 - THE MAGICAL CASTLE" : "CHAPTER 3 - LOCKED");
     setColor(0.52f, 0.40f, 0.29f);
     drawText(game::chapterCompleted(2) ? 395 : 340, 130,
              game::chapterCompleted(2) ? "Chapter 3 is unlocked!" : "Finish Chapter 2 to unlock Chapter 3.", GLUT_BITMAP_HELVETICA_12);
@@ -484,6 +484,19 @@ if (screen == AppScreen::CHAPTERS)
     )
     {
         game::selectChapter(2);  game::beginSequence(false);
+        startBookAnimation();
+        screen = AppScreen::STORY;
+        return true;
+    }
+
+    // Chapter 3 (unlocked by finishing Chapter 2)
+    if (
+        game::chapterCompleted(2) &&
+        mouseX >= 300 && mouseX <= 700 &&
+        mouseY >= 150 && mouseY <= 215
+    )
+    {
+        game::selectChapter(3);  game::beginSequence(false);
         startBookAnimation();
         screen = AppScreen::STORY;
         return true;
