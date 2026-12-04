@@ -587,4 +587,15 @@ void drawAll()
     }
     for (int k = 0; k < C_COUNT; k++) drawBubble(g_c[order[k]]);
 }
+
+// Professor Owl for other chapters' ending scenes (draws with the caller's clock; Chapter 2 state untouched)
+void drawOwlAt(float x, float y, float scale, int dir, float jump, bool happy, float time)
+{
+    Char c;
+    c.x = c.homeX = x; c.y = y; c.dir = dir >= 0 ? 1.0f : -1.0f; c.walk = 0; c.scale = scale;
+    c.mood = happy ? M_HAPPY : M_IDLE; c.moodT = c.moodDur = 0; c.talk = 0; c.sayT = 0; c.phase = 0;
+    float keep = g_t; g_t = time;
+    drawOwl(c, jump);
+    g_t = keep;
+}
 } // namespace village_chara

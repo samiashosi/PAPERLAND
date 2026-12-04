@@ -77,13 +77,14 @@ static const Line S6[] = {
 
 static const Line* g_lines = 0;
 static int   g_n = 0, g_i = 0, g_scene = 0, g_finished = 0;
-static bool  g_on = false, g_closing = false;
+static bool  g_on = false, g_closing = false, g_skipIntro = false;
 static float g_t = 0.0f, g_slide = 0.0f;
 
 static const float PX1 = 240, PX2 = 940, PY1 = 14, PY2 = 98;
 static const float NX1 = 846, NX2 = 932, NY1 = 20, NY2 = 48;
+static const float SX1 = 790, SX2 = 936, SY1 = 102, SY2 = 126;      // SKIP STORY pill above the page
 
-void init() { g_on = false; g_finished = 0; g_slide = 0; g_closing = false; g_scene = 0; setSpeaker(-1); }
+void init() { g_skipIntro = false; g_on = false; g_finished = 0; g_slide = 0; g_closing = false; g_scene = 0; setSpeaker(-1); }
 
 static float cps() { return g_lines[g_i].who == NARR ? 62.0f : 40.0f; }
 
@@ -109,12 +110,30 @@ void start(int scene)
     case S_ENDING:       g_lines = S6; g_n = (int)(sizeof(S6) / sizeof(S6[0])); break;
     default: return;
     }
+    if (g_skipIntro && scene <= S_OWL)             // the player chose to skip the story: no intro pages
+    {
+        g_scene = scene; g_on = false; g_closing = false; g_finished = scene;
+        if (scene == S_OWL) g_skipIntro = false;
+        return;
+    }
+    if (scene > S_OWL) g_skipIntro = false;
     g_scene = scene; g_i = 0; g_on = true; g_closing = false;
     beginLine();
 }
 
+void skipScene()
+{
+    if (!g_on) return;
+    audio::play(audio::SFX_NEXT);
+    if (g_scene < S_OWL) g_skipIntro = true;        // Scenes 1-2: skip the rest of the introduction too
+    g_on = false; g_closing = true;
+    setSpeaker(-1);
+    g_finished = g_scene;
+}
+
 void restartScene() { if (g_scene && g_on) start(g_scene); }
 bool active() { return g_on || g_closing; }
+bool skippingIntro() { return g_skipIntro; }
 int  currentScene() { return g_scene; }
 int  takeFinished() { int f = g_finished; g_finished = 0; return f; }
 
@@ -140,11 +159,12 @@ void advance()
     g_finished = g_scene;
 }
 
-bool panelHit(float x, float y) { return g_on && inRect(x, y, PX1, PY1, PX2, PY2); }
+bool panelHit(float x, float y) { return g_on && (inRect(x, y, PX1, PY1, PX2, PY2) || inRect(x, y, SX1, SY1, SX2, SY2)); }
 
 bool click(float x, float y)
 {
     if (!panelHit(x, y)) return false;
+    if (inRect(x, y, SX1, SY1, SX2, SY2)) { skipScene(); return true; }
     advance();
     return true;
 }
@@ -198,6 +218,9 @@ void draw()
         rect(NX1, NY1, NX2, NY2, shade(Col(0.45f, 0.17f, 0.15f), hover ? 1.3f : 1.0f + (done ? 0.12f * pulse : 0.0f)));
         textCentered((NX1 + NX2) / 2, NY1 + 9, idx + 1 < g_n ? "NEXT >" : "OK >", GLUT_BITMAP_HELVETICA_12, Col(1.0f, 0.9f, 0.68f));
         text(PX2 - 92, PY2 - 15, "Space = next", GLUT_BITMAP_HELVETICA_12, Col(0.55f, 0.40f, 0.26f, 0.8f));
+        bool hs = inRect(mouseX(), mouseY(), SX1, SY1, SX2, SY2);
+        panel(SX1, SY1, SX2, SY2, hs ? Col(0.80f, 0.72f, 0.58f) : Col(0.88f, 0.80f, 0.66f), Col(0.62f, 0.42f, 0.22f));
+        textCentered((SX1 + SX2) / 2, SY1 + 8, "SKIP STORY  (S)", GLUT_BITMAP_HELVETICA_12, Col(0.38f, 0.24f, 0.14f));
     }
     glPopMatrix();
 }

@@ -24,15 +24,18 @@ static std::vector<Conf> g_conf;
 struct Shoot { float x, y, t; bool on; };
 static Shoot g_shoot = { 0, 0, 0, false };
 static float g_moon = 0.0f, g_t = 0.0f, g_shootTimer = 9.0f;
-// portal orbiters
-static float g_orb = 0.0f;
+struct Bird { float x, y, vx, vy, ph, life; };
+static std::vector<Bird> g_birds;
+static float g_ax1 = 150, g_ay1 = BANK_Y, g_ax2 = 850, g_ay2 = 300, g_arate = 0.8f;
+static bool g_awarm = false;
 
 fx::ParticleSystem& particles() { return g_ps; }
 
 void init()
 {
     g_ps.clear(); g_flame.clear(); g_rip.clear(); g_conf.clear();
-    g_moon = 0; g_t = 0; g_shoot.on = false; g_shootTimer = 9.0f; g_orb = 0;
+    g_moon = 0; g_t = 0; g_shoot.on = false; g_shootTimer = 9.0f; g_birds.clear();
+    g_ax1 = 150; g_ay1 = BANK_Y; g_ax2 = 850; g_ay2 = 300; g_arate = 0.8f; g_awarm = false;
     seedRandom(303);
     for (int i = 0; i < 70; i++)
     {
@@ -50,7 +53,6 @@ void update(float dt)
 {
     g_t += dt;
     g_ps.update(dt);
-    g_orb += dt * (0.8f + 1.6f * st().portal);
     if (g_moon > 0) g_moon = std::max(0.0f, g_moon - dt * 0.7f);
     g_shootTimer -= dt;
     if (g_shootTimer <= 0 && !g_shoot.on) { shootingStar(); g_shootTimer = rnd(11.0f, 18.0f); }
@@ -70,16 +72,83 @@ void update(float dt)
         c.x += (c.vx + std::sin(c.life * 4.0f + c.rot) * 20.0f) * dt; c.y += c.vy * dt; c.rot += c.vr * dt;
         if (c.life > 6.0f || c.y < B - 10.0f) { g_conf[i] = g_conf.back(); g_conf.pop_back(); } else i++;
     }
-    // ambient: gold motes drift up once the castle is awake, soft fireflies before
     State& s = st();
-    float rate = 0.8f + 10.0f * s.awaken;
+    float rate = g_arate + 10.0f * s.awaken + 12.0f * s.transform;
     if (rnd() < dt * rate)
     {
-        float x = rnd(150, 850), y = rnd(BANK_Y, 300);
-        Col c = s.awaken > 0.3f ? (rnd() < 0.5f ? Col(1.0f, 0.88f, 0.45f) : Col(0.85f, 0.65f, 1.0f)) : Col(1.0f, 0.95f, 0.65f);
+        float x = rnd(g_ax1, g_ax2), y = rnd(g_ay1, g_ay2);
+        Col c = (s.awaken > 0.3f || g_awarm) ? (rnd() < 0.5f ? Col(1.0f, 0.88f, 0.45f) : Col(0.85f, 0.65f, 1.0f)) : Col(1.0f, 0.95f, 0.65f);
         g_ps.motes(x, y, 1, c, 18);
     }
-    if (s.chestOpen > 0.15f && s.phase <= TREASURE_OPENING + 1 && rnd() < dt * 18.0f) goldRising(CHEST_X, CHEST_Y + 30, 1);
+    for (size_t i = 0; i < g_birds.size();)
+    {
+        Bird& bd = g_birds[i];
+        bd.life += dt; bd.x += bd.vx * dt; bd.y += bd.vy * dt; bd.ph += dt * 14.0f;
+        if (bd.life > 4.0f) { g_birds[i] = g_birds.back(); g_birds.pop_back(); } else i++;
+    }
+}
+
+void setAmbient(float x1, float y1, float x2, float y2, float rate, bool warm)
+{ g_ax1 = x1; g_ay1 = y1; g_ax2 = x2; g_ay2 = y2; g_arate = rate; g_awarm = warm; }
+
+void swirl(float x, float y, int n, bool gold)
+{
+    for (int i = 0; i < n; i++)
+    {
+        float an = rnd(0, 6.28f), sp = rnd(60, 150);
+        fx::Particle p;
+        p.x = x + std::cos(an) * 8; p.y = y + std::sin(an) * 8;
+        p.vx = std::cos(an + 1.2f) * sp; p.vy = std::sin(an + 1.2f) * sp + 30;       // tangential: it spirals
+        p.gravity = -10; p.life = p.maxLife = rnd(0.8f, 1.6f); p.size = rnd(4, 9); p.rot = rnd(0, 6); p.vr = rnd(-5, 5); p.phase = rnd(0, 6);
+        p.c = gold ? Col(1.0f, rnd(0.75f, 0.92f), rnd(0.35f, 0.6f)) : (rnd() < 0.5f ? Col(0.78f, 0.62f, 1.0f) : Col(0.55f, 0.88f, 1.0f));
+        p.kind = fx::PK_SPARK; p.groundY = -1;
+        g_ps.add(p);
+    }
+}
+
+void birds(float x, float y, int n)
+{
+    for (int i = 0; i < n; i++)
+    {
+        Bird b; b.x = x + rnd(-30, 30); b.y = y + rnd(-10, 20); b.vx = rnd(-90, 90); b.vy = rnd(60, 130); b.ph = rnd(0, 6); b.life = 0;
+        if (std::fabs(b.vx) < 30) b.vx = b.vx < 0 ? -60.0f : 60.0f;
+        g_birds.push_back(b);
+    }
+}
+
+void drawBirds()
+{
+    for (size_t i = 0; i < g_birds.size(); i++)
+    {
+        const Bird& b = g_birds[i];
+        float f = std::sin(b.ph) * 6.0f, d = b.vx >= 0 ? 1.0f : -1.0f;
+        float p[6] = { b.x - 9 * d, b.y + f, b.x, b.y - 2, b.x + 9 * d, b.y + f };
+        ribbon(p, 3, 2.4f, Col(0.18f, 0.12f, 0.30f, 1.0f - clamp01((b.life - 3.0f)) ));
+    }
+}
+
+void dust(float x, float y, int n)
+{
+    for (int i = 0; i < n; i++)
+    {
+        fx::Particle p;
+        p.x = x + rnd(-10, 10); p.y = y + rnd(-6, 6); p.vx = rnd(-60, 60); p.vy = rnd(10, 70); p.gravity = -8;
+        p.life = p.maxLife = rnd(0.9f, 1.8f); p.size = rnd(8, 16); p.rot = 0; p.vr = 0; p.phase = rnd(0, 6);
+        p.c = Col(0.78f, 0.74f, 0.70f); p.kind = fx::PK_MIST; p.groundY = -1;
+        g_ps.add(p);
+    }
+}
+
+void fireJump(float x, float y)
+{
+    for (int i = 0; i < 14; i++)
+    {
+        fx::Particle p;
+        p.x = x + rnd(-8, 8); p.y = y; p.vx = rnd(-50, 70); p.vy = rnd(140, 240); p.gravity = 330;
+        p.life = p.maxLife = rnd(0.7f, 1.1f); p.size = rnd(5, 10); p.rot = rnd(0, 6); p.vr = rnd(-6, 6); p.phase = rnd(0, 6);
+        p.c = i % 3 ? Col(1.0f, 0.62f, 0.2f) : Col(1.0f, 0.88f, 0.45f); p.kind = fx::PK_SPARK; p.groundY = -1;
+        g_ps.add(p);
+    }
 }
 
 void sparkleBurst(float x, float y, int n, bool gold)
@@ -151,7 +220,7 @@ void drawStars(float visible)
     }
 }
 
-void drawParticles() { g_ps.draw(); drawFlames();
+void drawParticles() { g_ps.draw(); drawFlames(); drawBirds();
     for (size_t i = 0; i < g_conf.size(); i++)
     {
         const Conf& c = g_conf[i];
@@ -176,47 +245,7 @@ void drawRipples()
 void drawLightOverlay()
 {
     State& s = st();
-    // lighting changes gradually: twilight -> brighter -> golden -> glowing
-    float a = 0.10f * s.light + 0.10f * s.awaken;
+    float a = 0.10f * s.light + 0.10f * s.awaken + 0.06f * s.transform;
     if (a > 0.001f) overlay(Col(1.0f, 0.86f, 0.55f, a));
-    // golden glow around the chest and a magical haze while it opens
-    if (s.chestOpen > 0.01f)
-    {
-        float k = s.chestOpen * (s.phase <= TREASURE_OPENING ? 1.0f : 0.5f);
-        glow(CHEST_X, CHEST_Y + 28, 150 + 90 * k, Col(1.0f, 0.86f, 0.40f, 0.45f * k));
-        if (s.phase == TREASURE_OPENING) overlay(Col(1.0f, 0.88f, 0.5f, 0.12f * s.chestOpen * (0.6f + 0.4f * std::sin(g_t * 5))));
-    }
-}
-
-void drawPortal()
-{
-    State& s = st();
-    float p = s.portal;
-    if (p <= 0.01f) return;
-    float k = easeOutBack(clamp01(p));
-    float pulse = 1.0f + 0.07f * std::sin(g_t * 3.0f);
-    float r = PORTAL_R * k * pulse;
-    glow(PORTAL_X, PORTAL_Y, r * 2.6f, Col(0.75f, 0.55f, 1.0f, 0.35f * p));
-    glow(PORTAL_X, PORTAL_Y, r * 1.7f, Col(0.55f, 0.90f, 1.0f, 0.30f * p));
-    // swirling disc
-    circle(PORTAL_X, PORTAL_Y, r, Col(0.22f, 0.12f, 0.45f, 0.95f * p));
-    for (int i = 0; i < 6; i++)
-    {
-        float a0 = g_t * (0.9f + i * 0.2f) * (i % 2 ? -1 : 1) + i * 1.1f;
-        float rr = r * (0.88f - i * 0.13f);
-        circle(PORTAL_X + std::cos(a0) * rr * 0.18f, PORTAL_Y + std::sin(a0) * rr * 0.18f, rr, Col(0.45f + 0.08f * i, 0.30f + 0.1f * (i % 3), 0.85f, 0.35f * p));
-    }
-    circle(PORTAL_X, PORTAL_Y, r * 0.35f, Col(1.0f, 0.95f, 1.0f, 0.75f * p));
-    ring(PORTAL_X, PORTAL_Y, r, r + 8, Col(1.0f, 0.85f, 0.45f, 0.95f * p));
-    ring(PORTAL_X, PORTAL_Y, r + 8, r + 12, Col(0.85f, 0.65f, 1.0f, 0.7f * p));
-    // particles orbiting the ring
-    for (int i = 0; i < 18; i++)
-    {
-        float a0 = g_orb * 1.4f + i * (2 * PI / 18.0f);
-        float rr = r + 20 + 8 * std::sin(g_orb * 2 + i);
-        Col c = (i % 3 == 0) ? Col(1.0f, 0.88f, 0.45f) : ((i % 3 == 1) ? Col(0.85f, 0.65f, 1.0f) : Col(0.5f, 0.9f, 1.0f));
-        sparkle4(PORTAL_X + std::cos(a0) * rr, PORTAL_Y + std::sin(a0) * rr * 1.05f, 3.5f + 2.0f * std::sin(g_orb * 3 + i), a0, withA(c, p));
-    }
-    if (rnd() < 0.5f) g_ps.motes(PORTAL_X + rnd(-r, r), PORTAL_Y + rnd(-r, r), 1, Col(0.85f, 0.7f, 1.0f), 10);
 }
 }

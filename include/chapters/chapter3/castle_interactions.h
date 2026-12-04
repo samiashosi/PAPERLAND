@@ -1,6 +1,7 @@
 // ============================================================
-// castle_interactions.h - mouse hit detection, hint text, HUD pieces
-// (hover tag, hint pill, toast, Back to Book) and the ending cards.
+// castle_interactions.h - HUD pieces: hover tag, hint pill, toast,
+// "?" hint button, fragment counter, room title, Back to Book and
+// the ending card.  (Hit testing lives in castle_rooms / castle_obj.)
 // ============================================================
 #ifndef CASTLE_INTERACTIONS_H
 #define CASTLE_INTERACTIONS_H
@@ -9,13 +10,8 @@
 
 namespace castle_ui
 {
-    enum Target { T_NONE, T_BRIDGE, T_DRAGON, T_CHEST, T_PORTAL, T_HERO, T_CASTLE };
-
     void init();
     void update(float dt);
-
-    Target hitTest(float x, float y, int* heroId);   // what is under the mouse right now
-    const char* targetLabel(Target t, int heroId);
 
     void setHover(bool clickable);
     void resetCursor();
@@ -24,7 +20,13 @@ namespace castle_ui
     void drawHUD(const char* hoverLabel, const char* hint, bool paused);
     void drawBackButton();
     bool backButtonHit(float x, float y);
-    void drawEnding(float fade, float card);         // white fade + "PAPERLAND - THE END"
+
+    bool hintButtonHit(float x, float y);
+    void drawHintButton(bool glowing);
+    void slotPos(int i, float& x, float& y);                 // where collected fragments land
+    void drawFragmentCounter(const bool got[3], float flash);
+    void drawRoomTitle(const char* title);
+    void drawEnding(float fade, float card);                 // cream fade + "PAPERLAND - The End... or is it?"
 }
 
 #endif

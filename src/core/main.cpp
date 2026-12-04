@@ -206,7 +206,8 @@ int main(int argc, char** argv)
         << "================================\n"
         << "Application started successfully!\n"
         << "Chapter 1 keys: SPACE pause | H hint | S skip | M sound | R restart | ESC menu | Q quit\n"
-        << "Chapter 2 keys: SPACE/ENTER continue | P pause | M sound | R replay puzzle | ESC close / menu | Q quit\n";
+        << "Chapter 2 keys: SPACE/ENTER continue | S skip story | P pause | M sound | R replay puzzle | ESC close / menu | Q quit\n"
+        << "Chapter 3 keys: SPACE/click continue | S skip story | H hint | P pause | M sound | ESC menu | Q quit\n";
 
     glutTimerFunc(16, animationTimer, 0);
     glutMainLoop();

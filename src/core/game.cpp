@@ -17,6 +17,7 @@ namespace game
 static const Chapter* g_chapters[MAX_CHAPTERS] = { 0, 0, 0, 0 };
 static int g_active = 1;
 static bool g_done[MAX_CHAPTERS] = { false, false, false, false };
+static bool g_started1 = false;
 
 // "continue to the next chapter?" prompt after Chapter 1 and Chapter 2 when the player used START
 static bool  g_seq = false, g_prompt = false, g_promptShown = false;
@@ -41,7 +42,15 @@ bool selectChapter(int number)
 {
     if (number < 1 || number > MAX_CHAPTERS || !g_chapters[number - 1]) return false;
     g_active = number;
+    if (number == 1) g_started1 = true;
     return true;
+}
+
+bool chapterUnlocked(int number)
+{
+    if (number == 1) return g_started1 || g_done[0];
+    if (number < 1 || number > MAX_CHAPTERS) return false;
+    return g_done[number - 2];
 }
 
 int activeChapter() { return g_active; }
@@ -50,6 +59,7 @@ void beginSequence(bool on) { g_seq = on; g_prompt = false; g_promptShown = fals
 bool promptActive() { return g_prompt; }
 
 static bool nextBuilt() { return g_active < MAX_CHAPTERS && g_chapters[g_active] != 0; }
+bool promptPending() { return g_prompt || (g_seq && !g_promptShown && nextBuilt()); }
 
 static void continueToNext()
 {

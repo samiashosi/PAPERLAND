@@ -18,6 +18,7 @@
 #include "chapters/chapter2/village_puzzles.h"
 #include "chapters/chapter2/village_story.h"
 #include "chapters/chapter2/village_interactions.h"
+#include "core/game.h"
 #include "shared/audio.h"
 #include "shared/book_animation.h"
 #include "shared/paper.h"
@@ -237,7 +238,7 @@ void updateChapter2()
     if (village_ui::takePageTurnMid()) runPending();
 
     int fin = village_story::takeFinished();
-    if (fin == village_story::S_ARRIVAL) { g_pend = P_SCENE2; village_ui::startPageTurn(); }
+    if (fin == village_story::S_ARRIVAL) { g_pend = village_story::skippingIntro() ? P_SCENE3 : P_SCENE2; village_ui::startPageTurn(); }
     else if (fin == village_story::S_CLOCK_INTRO) { g_pend = P_SCENE3; village_ui::startPageTurn(); }
     else if (fin == village_story::S_OWL)
     {
@@ -360,7 +361,7 @@ void drawChapter2()
     village_story::draw();
     village_fx::drawFront();
     village_ui::drawBackButton();
-    if (s.phase == C2_COMPLETE) village_ui::drawComplete(g_completeT);
+    if (s.phase == C2_COMPLETE && !game::promptPending()) village_ui::drawComplete(g_completeT);   // the "continue?" question replaces this card in the START sequence
     village_ui::drawPageTurn();
 }
 
@@ -443,6 +444,7 @@ bool handleChapter2Mouse(float x, float y)
     State& s = st();
     if (s.phase == C2_COMPLETE)
     {
+        if (game::promptPending()) return true;
         int c = village_ui::completeClick(x, y);
         if (c == 1) { startBookClose(); }
         else if (c == 2) { startBookAnimation(); }       // replay: the book re-opens and the chapter restarts
@@ -477,6 +479,7 @@ void handleChapter2Keyboard(unsigned char key)
         if (village_story::active()) village_story::advance();
         return;
     }
+    if (key == 's' || key == 'S') { if (village_story::active()) village_story::skipScene(); return; }
     if (key == 'r' || key == 'R')
     {
         if (s.phase == C2_COMPLETE) { startBookAnimation(); return; }

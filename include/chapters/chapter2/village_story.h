@@ -26,9 +26,11 @@ namespace village_story
     void update(float dt);
     void draw();
     bool active();
+    bool skippingIntro();               // SKIP STORY was pressed during the introduction
     bool panelHit(float x, float y);
     bool click(float x, float y);       // Next button / panel; true = consumed
     void advance();                     // Space / Enter: finish typing, then next line
+    void skipScene();                   // SKIP STORY / S: end the page at once
     void restartScene();                // R
     int  takeFinished();                // scene number that just ended (once), else 0
     int  currentScene();

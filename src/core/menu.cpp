@@ -389,13 +389,14 @@ void drawChaptersScreen()
     setColor(0.43f, 0.35f, 0.26f);
     drawText(350, 465, "Choose your next adventure:");
 
-    drawButton(300, 345, 400, 65, "CHAPTER 1 - THE ENCHANTED FOREST");
-    drawButton(300, 245, 400, 65, "CHAPTER 2 - THE PAPER VILLAGE");
-    // Chapter 3 unlocks once Chapter 2 has been completed
-    drawButton(300, 150, 400, 65, game::chapterCompleted(2) ? "CHAPTER 3 - THE MAGICAL CASTLE" : "CHAPTER 3 - LOCKED");
+    const bool u1 = game::chapterUnlocked(1), u2 = game::chapterUnlocked(2), u3 = game::chapterUnlocked(3);
+    drawButton(300, 345, 400, 65, u1 ? "CHAPTER 1 - THE ENCHANTED FOREST" : "CHAPTER 1 - LOCKED");
+    drawButton(300, 245, 400, 65, u2 ? "CHAPTER 2 - THE PAPER VILLAGE" : "CHAPTER 2 - LOCKED");
+    drawButton(300, 150, 400, 65, u3 ? "CHAPTER 3 - THE MAGICAL CASTLE" : "CHAPTER 3 - LOCKED");
     setColor(0.52f, 0.40f, 0.29f);
-    drawText(game::chapterCompleted(2) ? 395 : 340, 130,
-             game::chapterCompleted(2) ? "Chapter 3 is unlocked!" : "Finish Chapter 2 to unlock Chapter 3.", GLUT_BITMAP_HELVETICA_12);
+    drawText(u1 ? 410 : 355, 325, u1 ? "Unlocked" : "Press START on the main menu to begin.", GLUT_BITMAP_HELVETICA_12);
+    drawText(u2 ? 410 : 340, 225, u2 ? "Unlocked" : "Finish Chapter 1 to unlock Chapter 2.", GLUT_BITMAP_HELVETICA_12);
+    drawText(u3 ? 410 : 340, 130, u3 ? "Unlocked" : "Finish Chapter 2 to unlock Chapter 3.", GLUT_BITMAP_HELVETICA_12);
     drawButton(350, 60, 300, 55, "BACK TO MENU");
 }
 
@@ -467,6 +468,7 @@ if (screen == AppScreen::CHAPTERS)
 {
     // Chapter 1
     if (
+        game::chapterUnlocked(1) &&
         mouseX >= 300 && mouseX <= 700 &&
         mouseY >= 345 && mouseY <= 410
     )
@@ -479,6 +481,7 @@ if (screen == AppScreen::CHAPTERS)
 
     // Chapter 2
     if (
+        game::chapterUnlocked(2) &&
         mouseX >= 300 && mouseX <= 700 &&
         mouseY >= 245 && mouseY <= 310
     )
@@ -491,7 +494,7 @@ if (screen == AppScreen::CHAPTERS)
 
     // Chapter 3 (unlocked by finishing Chapter 2)
     if (
-        game::chapterCompleted(2) &&
+        game::chapterUnlocked(3) &&
         mouseX >= 300 && mouseX <= 700 &&
         mouseY >= 150 && mouseY <= 215
     )

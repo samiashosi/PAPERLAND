@@ -23,34 +23,42 @@ struct Hero
     bool lock;
 };
 static Hero g_h[3];
-static float g_t = 0.0f, g_cheer = 0.0f;
+static float g_t = 0.0f, g_cheer = 0.0f, g_ground = ROOM_HERO_Y - 4, g_lev = 0.0f, g_tilt = 0.0f;
 static int g_speaker = -1;
 
 // dragon
-static float g_dEnter = -1.0f;       // <0 not entered, else seconds since entering
-static float g_dPath = 0.0f, g_dFace = -1.0f, g_dFire = 0.0f, g_dCel = 0.0f;
-static bool g_dCelOn = false;
-static float g_dx = 1200.0f, g_dy = 560.0f;
-static float g_flapPhase = 0.0f;
+enum { DR_HIDDEN, DR_FLY, DR_HOVER };
+static int   g_dMode = DR_HIDDEN;
+static float g_dScale = 1.0f, g_dShow = 0.0f, g_dShowT = 0.0f;       // g_dShow: 0..1 grow-in, spin-out
+static bool  g_dLeaving = false;
+static float g_dPath = 0.0f, g_dFace = -1.0f, g_dTx = 0, g_dTy = 0, g_dx = 1200.0f, g_dy = 560.0f;
+static float g_flapPhase = 0.0f, g_dSpread = 0.0f, g_dSmile = 0.0f, g_dLower = 0.0f;
+static bool  g_dSpreadOn = false;
 
 const char* name(int id)
 {
-    static const char* n[] = { "Flick", "Pip", "Tock", "Dragon" };
+    static const char* n[] = { "Flick", "Pip", "Tock", "Ember the Friendly Dragon", "Portrait" };
     return (id >= 0 && id < C_COUNT) ? n[id] : "";
 }
 
 void init()
 {
-    g_t = 0; g_cheer = 0; g_speaker = -1;
-    static const float xs[3] = { -90, -150, -210 }, ys[3] = { HERO_Y, HERO_Y - 8, HERO_Y + 4 };
+    g_t = 0; g_cheer = 0; g_speaker = -1; g_ground = ROOM_HERO_Y - 4; g_lev = 0; g_tilt = 0;
+    static const float xs[3] = { -90, -150, -210 }, ys[3] = { 0, -8, 4 };
     for (int i = 0; i < 3; i++)
     {
         Hero& h = g_h[i];
-        h.x = xs[i]; h.y = ys[i]; h.dir = 1; h.walk = 0; h.target = h.x; h.speed = 0; h.walking = false;
+        h.x = xs[i]; h.y = g_ground + ys[i]; h.dir = 1; h.walk = 0; h.target = h.x; h.speed = 0; h.walking = false;
         h.mood = M_IDLE; h.moodT = 0; h.moodDur = 0; h.talk = 0; h.hop = 0; h.lookTimer = 2.5f + i * 1.3f; h.lock = false;
     }
-    g_dEnter = -1; g_dPath = 0; g_dFace = -1; g_dFire = 0; g_dCel = 0; g_dCelOn = false; g_dx = 1200; g_dy = 560; g_flapPhase = 0;
+    g_dMode = DR_HIDDEN; g_dScale = 1; g_dShow = 0; g_dLeaving = false; g_dPath = 0; g_dFace = -1; g_dx = 1200; g_dy = 560;
+    g_flapPhase = 0; g_dSpread = 0; g_dSmile = 0; g_dLower = 0; g_dSpreadOn = false;
 }
+
+void setGround(float y) { float d = y - g_ground; g_ground = y; for (int i = 0; i < 3; i++) g_h[i].y += d; }
+void setLevitate(float a) { g_lev = clamp01(a); }
+void setTilt(float d) { g_tilt = d; }
+void hideHeroes() { for (int i = 0; i < 3; i++) { g_h[i].x = g_h[i].target = -200 - i * 40; g_h[i].walking = false; } }
 
 void walkTo(int id, float x, float speed)
 {
@@ -73,6 +81,7 @@ void setMood(int id, int mood, float seconds)
     g_h[id].mood = mood; g_h[id].moodT = 0; g_h[id].moodDur = seconds;
 }
 void setSpeaker(int id) { g_speaker = id; }
+int speaker() { return g_speaker; }
 void celebrate(float a) { g_cheer = clamp01(a); }
 float posX(int id) { return id == C_DRAGON ? g_dx : g_h[id].x; }
 float posY(int id) { return id == C_DRAGON ? g_dy : g_h[id].y; }
@@ -84,16 +93,32 @@ static void pathPos(float t, float& x, float& y, float& dirOut)
     y = 470 + 34 * std::sin(t * 0.9f + 1.0f);
     dirOut = std::cos(t * 0.42f) >= 0 ? 1.0f : -1.0f;
 }
-void dragonEnter() { if (g_dEnter < 0) { g_dEnter = 0; g_dPath = 4.5f; castle_fx::sparkleBurst(900, 500, 14, false); audio::play(audio::SFX_FLAP); } }
-bool dragonVisible() { return g_dEnter >= 0; }
-void dragonBreatheFire() { if (g_dEnter < 2.0f) return; g_dFire = 2.2f; st().dragonFire = 2.2f; audio::play(audio::SFX_WHIRR); }
-void dragonCelebrate(bool on) { g_dCelOn = on; }
-void dragonMouth(float& x, float& y, int& dir)
+void dragonAppear(float x, float y, int dir, float scale, bool fly)
 {
-    dir = g_dFace >= 0 ? 1 : -1;
-    x = g_dx + dir * 88; y = g_dy + 6;
+    g_dMode = fly ? DR_FLY : DR_HOVER; g_dScale = scale; g_dLeaving = false; g_dShow = 0.0f; g_dShowT = 0;
+    g_dFace = dir >= 0 ? 1.0f : -1.0f; g_dTx = x; g_dTy = y;
+    if (fly) { g_dPath = 0.5f; float pd; pathPos(g_dPath, g_dx, g_dy, pd); g_dFace = pd; }
+    else { g_dx = x; g_dy = y; }
+    castle_fx::swirl(g_dx, g_dy, 36, false);
+    audio::play(audio::SFX_FLAP);
 }
-bool dragonHit(float x, float y) { return g_dEnter >= 0 && inEllipse(x, y, g_dx, g_dy + 4, 80, 44); }
+void dragonDisappear()
+{
+    if (g_dMode == DR_HIDDEN || g_dLeaving) return;
+    g_dLeaving = true;
+    castle_fx::swirl(g_dx, g_dy, 40, true);
+    audio::play(audio::SFX_WHIRR);
+}
+void dragonMove(float x, float y) { g_dTx = x; g_dTy = y; if (g_dMode == DR_FLY) g_dMode = DR_HOVER; }
+void dragonFace(int dir) { g_dFace = dir >= 0 ? 1.0f : -1.0f; }
+void dragonSpread(bool on) { g_dSpreadOn = on; }
+void dragonSmile(float s) { g_dSmile = s; }
+void dragonLower(float s) { g_dLower = s; }
+bool dragonVisible() { return g_dMode != DR_HIDDEN && !g_dLeaving; }
+bool dragonHit(float x, float y)
+{
+    return dragonVisible() && g_dShow > 0.5f && inEllipse(x, y, g_dx, g_dy + 4, 80 * g_dScale, 44 * g_dScale);
+}
 
 static void decay(float& v, float dt) { if (v > 0) { v -= dt; if (v < 0) v = 0; } }
 
@@ -120,28 +145,31 @@ void update(float dt)
         }
     }
     // dragon
-    if (g_dEnter >= 0)
+    if (g_dMode != DR_HIDDEN)
     {
-        g_dEnter += dt;
-        float spd = g_dFire > 0 ? 0.25f : 1.0f;
-        g_dPath += dt * spd;
-        float px, py, pd; pathPos(g_dPath, px, py, pd);
-        float e = smooth(clamp01(g_dEnter / 3.0f));
-        float tx = lerp(1150.0f, px, e), ty = lerp(560.0f, py, e);
-        if (g_dEnter < 3.0f) pd = -1.0f;
-        g_dCel += ((g_dCelOn ? 1.0f : 0.0f) - g_dCel) * clamp01(dt * 3.0f);
-        ty += std::sin(g_t * 3.0f) * 26.0f * g_dCel;
-        g_dx = tx; g_dy = ty;
-        g_dFace += (pd - g_dFace) * clamp01(dt * 4.0f);
-        g_flapPhase += dt * (g_dCel > 0.3f ? 12.0f : (g_dFire > 0 ? 6.0f : 8.0f));
-        if (g_dFire > 0)
+        g_dShowT += dt;
+        if (g_dLeaving)
         {
-            int dir; float mx, my; dragonMouth(mx, my, dir);
-            castle_fx::flame(mx, my, dir, clamp01(g_dFire / 1.0f));
-            decay(g_dFire, dt);
+            g_dShow -= dt * 1.3f;
+            if (rnd() < dt * 40) castle_fx::swirl(g_dx, g_dy, 2, true);
+            if (g_dShow <= 0) { g_dShow = 0; g_dMode = DR_HIDDEN; g_dLeaving = false; }
         }
-        if (st().dragonFire > 0) st().dragonFire = g_dFire;
-        // wing-beat whoosh now and then
+        else g_dShow = clamp01(g_dShow + dt * 1.4f);
+        if (g_dMode == DR_FLY)
+        {
+            g_dPath += dt;
+            float px, py, pd; pathPos(g_dPath, px, py, pd);
+            g_dx = px; g_dy = py;
+            g_dFace += (pd - g_dFace) * clamp01(dt * 4.0f);
+        }
+        else
+        {
+            g_dx += (g_dTx - g_dx) * clamp01(dt * 2.5f);
+            g_dy += (g_dTy + std::sin(g_t * 2.2f) * 7.0f - g_dy) * clamp01(dt * 5.0f);       // floating idle
+        }
+        g_dSpread += ((g_dSpreadOn ? 1.0f : 0.0f) - g_dSpread) * clamp01(dt * 3.0f);
+        g_flapPhase += dt * (g_dSpreadOn ? 4.0f : 8.0f);
+        decay(g_dSmile, dt); decay(g_dLower, dt);
     }
     // heroes celebrating: shower of little stars
     if (g_cheer > 0.5f && rnd() < dt * 4) castle_fx::sparkleBurst(rnd(400, 700), rnd(140, 220), 3, rnd() < 0.5f);
@@ -179,6 +207,7 @@ static void moodIcon(const Hero& h, float topY)
     if (h.mood == M_SURPRISE) { circle(x, y + 8, 11, Col(1.0f, 0.85f, 0.3f, a)); textCentered(x, y + 3, "!", GLUT_BITMAP_TIMES_ROMAN_24, Col(0.5f, 0.15f, 0.1f, a)); }
     else if (h.mood == M_THINK) { circle(x, y + 8, 11, Col(0.85f, 0.9f, 1.0f, a)); textCentered(x, y + 3, "?", GLUT_BITMAP_TIMES_ROMAN_24, Col(0.2f, 0.2f, 0.5f, a)); }
     else if (h.mood == M_HAPPY) star(x, y + 8, 11, 5, 5, g_t * 60, Col(1.0f, 0.88f, 0.35f, a));
+    else if (h.mood == M_LAUGH) { circle(x, y + 8, 12, Col(1.0f, 0.95f, 0.75f, a)); textCentered(x, y + 4, "ha!", GLUT_BITMAP_HELVETICA_12, Col(0.5f, 0.25f, 0.1f, a)); }
 }
 
 static void drawHero(int id)
@@ -189,7 +218,13 @@ static void drawHero(int id)
     if (g_cheer > 0.01f) jump += std::fabs(std::sin(g_t * 5.5f + id * 0.9f)) * 14.0f * g_cheer;
     if (h.mood == M_HAPPY) jump += std::fabs(std::sin(h.moodT * 9.0f)) * 12.0f;
     if (h.mood == M_SURPRISE) jump += std::sin(clamp01(h.moodT / 0.4f) * PI) * 16.0f;
-    ellipse(h.x, h.y - 2, 24 * s, 5, Col(0, 0, 0, 0.22f * (1.0f - clamp01(jump / 40.0f))));
+    if (h.mood == M_LAUGH) jump += std::fabs(std::sin(h.moodT * 14.0f)) * 7.0f;
+    float lev = g_lev * (70.0f + 18.0f * std::sin(g_t * 1.7f + id * 2.0f));
+    float tilt = g_lev * g_tilt * (id == 1 ? -1.0f : 1.0f) + (h.mood == M_LAUGH ? std::sin(h.moodT * 14.0f) * 4.0f : 0.0f);
+    ellipse(h.x, h.y - 2, 24 * s * (1.0f - 0.4f * g_lev), 5, Col(0, 0, 0, 0.22f * (1.0f - clamp01((jump + lev) / 40.0f))));
+    glPushMatrix();
+    glTranslatef(h.x, h.y + lev + 40, 0); glRotatef(tilt, 0, 0, 1); glTranslatef(-h.x, -(h.y + lev + 40), 0);
+    jump += lev;
     int dir = h.dir >= 0 ? 1 : -1;
     if (id == C_FLICK) chara::drawFlick(h.x, h.y, s, dir, h.walk, jump, h.talk);
     else if (id == C_PIP) chara::drawPip(h.x, h.y, s, dir, h.walk != 0 ? std::fabs(std::sin(h.walk)) : 0.0f, jump, h.talk);
@@ -201,6 +236,7 @@ static void drawHero(int id)
         if (h.mood == M_SURPRISE || h.mood == M_THINK) look = 1;
         chara::drawTock(h.x, h.y, s, dir, h.walk, jump, h.talk, wave, look);
     }
+    glPopMatrix();
     moodIcon(h, h.y + 62 * s + jump);
 }
 
@@ -228,11 +264,14 @@ static void wing(float flap, bool back)
 
 void drawDragon()
 {
-    if (g_dEnter < 0) return;
-    float s = 1.0f;
-    float tilt = std::sin(g_flapPhase * 0.5f) * 3.0f + 5.0f * (g_dCel > 0.2f ? std::sin(g_t * 4) * 4.0f : 0.0f);
-    float flap = std::sin(g_flapPhase) * 30.0f;
-    glow(g_dx, g_dy, 120, Col(0.8f, 0.6f, 1.0f, 0.10f + 0.12f * st().light));
+    if (g_dMode == DR_HIDDEN || g_dShow <= 0.01f) return;
+    float grow = easeOutBack(clamp01(g_dShow));
+    float s = g_dScale * grow;
+    float spin = g_dLeaving ? (1.0f - g_dShow) * 360.0f : 0.0f;
+    float tilt = std::sin(g_flapPhase * 0.5f) * 3.0f + spin;
+    float flap = std::sin(g_flapPhase) * (g_dSpread > 0.5f ? 14.0f : 30.0f) + g_dSpread * 38.0f;
+    float eyeGlow = 0.35f + 0.25f * std::sin(g_t * 3.0f);
+    glow(g_dx, g_dy, 130 * s, Col(0.8f, 0.6f, 1.0f, 0.12f + 0.10f * st().light));
     glPushMatrix();
     glTranslatef(g_dx, g_dy, 0);
     glScalef(g_dFace >= 0 ? std::fmax(g_dFace, 0.08f) : std::fmin(g_dFace, -0.08f), 1.0f, 1.0f);   // squash while turning
@@ -260,7 +299,8 @@ void drawDragon()
         for (int b = 0; b < 1; b++)
             tri(-36 + i * 13, 22 - i * 0.5f, -30 + i * 13, 22 + 12, -24 + i * 13, 22 - i * 0.5f, Col(0.95f, 0.45f, 0.70f));
     for (int i = 0; i < 4; i++) line(-30 + i * 18, -4, -22 + i * 18, -4, 1.2f, withA(Col(0.9f, 0.7f, 0.3f), 0.7f));
-    // neck + head
+    // neck + head (lowers during the confession)
+    glPushMatrix(); glTranslatef(30, 10, 0); glRotatef(g_dLower > 0 ? -16.0f : 0.0f, 0, 0, 1); glTranslatef(-30, -10, 0);
     const float neck[6] = { 28, 8, 40, 20, 52, 24 };
     ribbonTaper(neck, 3, 20, 18, body);
     circle(56, 22, 22, body);
@@ -269,13 +309,14 @@ void drawDragon()
     // horns
     tri(44, 38, 54, 40, 46, 62, Col(1.0f, 0.82f, 0.30f)); tri(58, 40, 68, 38, 64, 60, Col(0.95f, 0.72f, 0.25f));
     // eye
+    glow(61, 28, 20, Col(1.0f, 0.9f, 0.45f, eyeGlow));
     circle(60, 28, 7.0f, Col(1, 1, 1)); circle(62, 28, 4.0f, Col(0.18f, 0.12f, 0.30f)); circle(63.5f, 30, 1.4f, Col(1, 1, 1));
     // friendly smile + blush
     float sm[10];
-    for (int i = 0; i < 5; i++) { float t = i / 4.0f; sm[i * 2] = 70 + t * 18; sm[i * 2 + 1] = 11 - std::sin(t * PI) * 5.0f - (g_dFire > 0 ? 3.0f : 0.0f); }
-    if (g_dFire > 0) ellipse(82, 9, 7, 5, Col(0.35f, 0.08f, 0.10f));
-    else ribbon(sm, 5, 2.0f, Col(0.2f, 0.25f, 0.30f));
+    for (int i = 0; i < 5; i++) { float t = i / 4.0f; sm[i * 2] = 70 + t * 18; sm[i * 2 + 1] = 11 - std::sin(t * PI) * (g_dSmile > 0 ? 8.0f : (g_dLower > 0 ? -2.5f : 5.0f)); }
+    ribbon(sm, 5, 2.0f, Col(0.2f, 0.25f, 0.30f));
     circle(66, 14, 5, Col(1.0f, 0.62f, 0.70f, 0.55f));
+    glPopMatrix();
     // front legs + feet
     ellipse(-6, -30, 9, 13, body); ellipse(30, -28, 9, 13, body);
     circle(-4, -42, 6, Col(1.0f, 0.82f, 0.45f)); circle(32, -40, 6, Col(1.0f, 0.82f, 0.45f));
@@ -321,6 +362,18 @@ void drawPortrait(int who, float cx, float cy, float r)
         circle(0, -5, 3, Col(1.0f, 0.65f, 0.75f));
         circle(-9, 5, 3.3f, Col(0.15f, 0.08f, 0.05f)); circle(9, 5, 3.3f, Col(0.15f, 0.08f, 0.05f));
         ring(-9, 18, 5, 7.5f, Col(0.88f, 0.66f, 0.24f)); ring(9, 18, 5, 7.5f, Col(0.88f, 0.66f, 0.24f));
+    }
+    else if (who == C_PORTRAIT)
+    {
+        circle(0, 0, 36, Col(0.35f, 0.24f, 0.45f));
+        ellipse(0, -2, 22, 26, Col(0.96f, 0.82f, 0.68f));                    // face
+        ellipse(0, 22, 26, 10, Col(0.85f, 0.85f, 0.90f));                    // powdered wig
+        circle(-12, 14, 8, Col(0.85f, 0.85f, 0.90f)); circle(12, 14, 8, Col(0.85f, 0.85f, 0.90f));
+        circle(-8, 4, 3, Col(0.2f, 0.12f, 0.1f)); circle(8, 4, 3, Col(0.2f, 0.12f, 0.1f));
+        line(-14, 11, -4, 9, 2, Col(0.35f, 0.28f, 0.3f)); line(14, 11, 4, 9, 2, Col(0.35f, 0.28f, 0.3f));
+        float mu[8] = { -12, -12, -4, -16, 4, -16, 12, -12 };
+        ribbon(mu, 4, 3, Col(0.40f, 0.22f, 0.2f));
+        ring(0, 0, 36, 40, Col(0.88f, 0.70f, 0.28f));
     }
     else
     {

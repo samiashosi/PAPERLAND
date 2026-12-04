@@ -33,35 +33,6 @@ void setHover(bool c)
 void toast(const std::string& text, float seconds) { g_toast.text = text; g_toast.t = 0; g_toast.dur = seconds; g_toast.on = true; }
 void update(float dt) { if (g_toast.on) { g_toast.t += dt; if (g_toast.t >= g_toast.dur) g_toast.on = false; } }
 
-Target hitTest(float x, float y, int* heroId)
-{
-    if (heroId) *heroId = -1;
-    const State& s = st();
-    if (s.phase == CHAPTER_COMPLETED) return T_NONE;
-    if (s.portal > 0.5f && std::hypot(x - PORTAL_X, y - PORTAL_Y) < PORTAL_R + 14) return T_PORTAL;
-    if (castle_chara::dragonVisible() && castle_chara::dragonHit(x, y)) return T_DRAGON;
-    if (castle_obj::chestHit(x, y)) return T_CHEST;
-    int h = castle_chara::heroHit(x, y);
-    if (h >= 0) { if (heroId) *heroId = h; return T_HERO; }
-    if (castle_obj::bridgeHit(x, y)) return T_BRIDGE;
-    if (castle_obj::castleHit(x, y)) return T_CASTLE;
-    return T_NONE;
-}
-
-const char* targetLabel(Target t, int heroId)
-{
-    switch (t)
-    {
-    case T_BRIDGE: return st().bridgeDone ? "Drawbridge" : "Drawbridge - click to lower";
-    case T_DRAGON: return "Castle Dragon";
-    case T_CHEST:  return st().chestOpened ? "Treasure chest" : "Treasure chest - click to open";
-    case T_PORTAL: return "Magical portal";
-    case T_HERO:   return castle_chara::name(heroId);
-    case T_CASTLE: return "Castle";
-    default: return 0;
-    }
-}
-
 bool backButtonHit(float x, float y) { return inRect(x, y, BX1, BY1, BX2, BY2); }
 
 void drawBackButton()
@@ -125,6 +96,43 @@ void drawHUD(const char* label, const char* hint, bool paused)
     }
 }
 
+bool hintButtonHit(float x, float y) { return inRect(x, y, 62, 604, 156, 640); }
+
+void drawHintButton(bool glowing)
+{
+    bool hv = hintButtonHit(mouseX(), mouseY());
+    float pulse = 0.5f + 0.5f * std::sin(now() * 4.0f);
+    if (glowing) glow(109, 622, 70, Col(1.0f, 0.88f, 0.4f, 0.25f * pulse));
+    paperShadow(3, -3, 0.3f);
+    rect(62, 604, 156, 640, shade(Col(0.35f, 0.20f, 0.45f), hv ? 1.3f : 1.0f));
+    noShadow();
+    textCentered(109, 616, "? HINT", GLUT_BITMAP_HELVETICA_18, Col(1.0f, 0.92f, 0.7f));
+}
+
+void slotPos(int i, float& x, float& y) { x = 836.0f + i * 46.0f; y = 622.0f; }
+
+void drawFragmentCounter(const bool got[3], float flash)
+{
+    paperShadow(3, -3, 0.25f);
+    panel(790, 604, 940, 642, Col(0.99f, 0.91f, 0.72f, 0.95f), Col(0.66f, 0.43f, 0.22f));
+    noShadow();
+    for (int i = 0; i < 3; i++)
+    {
+        float x, y; slotPos(i, x, y);
+        if (got[i]) castle_obj::drawFragment(x, y, 0.75f + 0.12f * flash, 0.0f, 0.6f + 0.4f * flash);
+        else { circle(x, y, 13, Col(0.75f, 0.62f, 0.45f, 0.5f)); textCentered(x, y - 6, "?", GLUT_BITMAP_HELVETICA_18, Col(0.5f, 0.36f, 0.22f, 0.8f)); }
+    }
+    text(800, 631, "Story Fragments", GLUT_BITMAP_HELVETICA_10, Col(0.45f, 0.27f, 0.14f));
+}
+
+void drawRoomTitle(const char* title)
+{
+    if (!title || !title[0]) return;
+    float w = (float)textWidth(title, GLUT_BITMAP_HELVETICA_18) + 36;
+    smallPanel(500 - w / 2, 606, 500 + w / 2, 638);
+    textCentered(500, 616, title, GLUT_BITMAP_HELVETICA_18, Col(0.42f, 0.23f, 0.12f));
+}
+
 void drawEnding(float fade, float card)
 {
     if (fade > 0.001f) overlay(Col(1.0f, 0.97f, 0.88f, clamp01(fade)));
@@ -132,11 +140,11 @@ void drawEnding(float fade, float card)
     {
         float a = clamp01(card);
         float y = 340 + (1 - smooth(a)) * -20.0f;
-        glow(500, y + 10, 260, Col(1.0f, 0.85f, 0.45f, 0.35f * a));
-        textCentered(500, y + 20, "PAPERLAND - THE END", GLUT_BITMAP_TIMES_ROMAN_24, Col(0.40f, 0.22f, 0.12f, a));
-        star(500 - 190, y + 26, 9, 4, 5, now() * 40, Col(0.95f, 0.72f, 0.25f, a));
-        star(500 + 190, y + 26, 9, 4, 5, -now() * 40, Col(0.95f, 0.72f, 0.25f, a));
-        line(360, y, 640, y, 2, Col(0.78f, 0.55f, 0.20f, a));
+        glow(500, y + 10, 280, Col(1.0f, 0.85f, 0.45f, 0.35f * a));
+        textCentered(500, y + 20, "PAPERLAND - The End... or is it?", GLUT_BITMAP_TIMES_ROMAN_24, Col(0.40f, 0.22f, 0.12f, a));
+        star(500 - 230, y + 26, 9, 4, 5, now() * 40, Col(0.95f, 0.72f, 0.25f, a));
+        star(500 + 230, y + 26, 9, 4, 5, -now() * 40, Col(0.95f, 0.72f, 0.25f, a));
+        line(340, y, 660, y, 2, Col(0.78f, 0.55f, 0.20f, a));
     }
 }
 }

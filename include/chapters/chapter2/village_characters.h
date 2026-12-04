@@ -37,6 +37,7 @@ namespace village_chara
     bool isNamedHero(int id);
     float posX(int id);
     float posY(int id);
+    void drawOwlAt(float x, float y, float scale, int dir, float jump, bool happy, float time);   // for ending scenes
 }
 
 #endif

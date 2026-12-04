@@ -133,28 +133,38 @@ Closing a puzzle unfinished loses nothing (clock placements are kept); a solved 
 Mouse click / hover | **Space or Enter** next dialogue | **P** pause | **R** replay open puzzle / current scene (Replay on the completion panel) | **M** sound | **Esc** closes a puzzle, then returns to the menu | **Left / Right** Flick walks.
 
 
-# Chapter 3 - The Magical Castle: "The Secret Behind the Castle"
+# Chapter 3 - The Magical Castle: "The Castle That Lost Its Story"
 
 Chapters 1 and 2 are unchanged (Chapter 1 frames pixel-identical, Chapter 2 script passes). Core changes are limited to registering the chapter,
 the Chapter 3 menu button (unlocked by finishing Chapter 2) and a "continue to next chapter?" prompt shared by Chapters 1 and 2.
-Shared art gained `chara::drawTock` (Chapter 2's own Tock is untouched).
 
-**Flow (phases):** CASTLE_UNFOLDING (12 pop-up steps: sky, mountains, trees, walls, main building, front towers, back towers, roofs/flags,
-entrance/drawbridge, river/foreground, heroes enter, dragon enters) > INTRODUCTION > BRIDGE_CLOSED (click the drawbridge) > BRIDGE_OPENING >
-DRAGON_ENCOUNTER > TREASURE_WAITING (rocks slide away; click the chest) > TREASURE_OPENING > CASTLE_AWAKENING (windows light one by one) >
-PORTAL_APPEARING (click the portal) > CHAPTER_COMPLETED (camera pulls away, fade, "PAPERLAND - THE END", book closes).
-The chest ignores clicks until the dragon scene and the chest dialogue are finished, so the ending cannot be triggered early.
+**Phases:** CASTLE_UNFOLDING > CASTLE_EXTERIOR > HALL_OF_IMPOSSIBLE_THINGS > LIBRARY_OF_LOST_MEMORIES > UPSIDE_DOWN_TOWER > FINAL_PAGE >
+DRAGON_REVELATION > CASTLE_TRANSFORMATION > CHAPTER_COMPLETED > PAPERLAND_CLOSING. The four rooms can be revisited at any time (page-turn
+transition); puzzle progress is kept.
 
-**Extras:** click the dragon for a fire breath, click clouds / moon / pines / flowers / the moat / heroes / the castle for small reactions.
-Keys: Space/Enter = next line, P = pause, M = mute, R = restart the chapter, Esc = menu. Click while the castle unfolds to speed it up.
+**Play:**
+1. Exterior - ring the bell by the moat to lower the drawbridge (ring it 4 times fast: a tiny bird pops out; click tower windows: eyes appear), click the gate.
+2. Hall - Puzzle 1: answer the portrait's riddle (flower). Collect Story Fragment 1; the new door leads on.
+3. Library - click the 3 glowing floating books for clues, then the reading table: Puzzle 2, order the three story pages. Watch the memory, collect Fragment 2, take the spiral stairs.
+4. Tower - Puzzle 3: turn the 3 gears onto their golden marks, turn both mirrors to guide the light into the orb, stop the pendulum in the green zone, click the mechanism. Collect Fragment 3; the fragments combine into a page with a blank ending.
+5. Final page - the dragon is confronted, the truth is revealed, touch Courage (heart), Friendship (flower), Wisdom (key) in order. The castle remembers its story, the dragon smiles, the castle folds into a pop-up page, a small star appears, the book closes: "PAPERLAND - The End... or is it?".
+
+**Help:** "? HINT" button (or H) gives escalating hints; an idle nudge appears after a while. Many hidden interactions (chair, portraits, fireplace, mirrors, floating and dusty books, mouse hole, sliding shelf, tower pendulum, gears and mirrors) add banter without touching the main story.
+**Skip Story:** every chapter has a SKIP STORY button (Chapter 2 and 3: pill above the dialogue page, or the S key). In Chapter 3 it keeps every scripted event, so puzzles and rooms work exactly as if the lines had been read, and it skips straight-following scenes too. There is no hint button on the final stage.
+
+**Ending page:** after the book's last scene the page turns into a storybook finale - Flick, Pip, Tock, Ember the Friendly Dragon and Professor Owl celebrate together on the grass (jumping, waving, cheering, speech bubbles). Click anyone, the tiny star, CHEER! (or Space), then CLOSE THE BOOK when you are ready.
+
+Keys: Space/Enter or click = next line, S = skip story, P = pause, M = mute, R = restart the chapter, Esc = close puzzle / menu.
 
 | Module (src/chapters/chapter3) | Role |
 |---|---|
-| chapter3 | Director: phase machine, camera, input, `Chapter` table |
-| castle_state / castle_layout | State struct and all coordinates |
-| castle_environment | Sky, moon, clouds, mountains, pines, moat, path, foreground |
-| castle_objects | Castle, towers, roofs, windows, flags, drawbridge, chest |
-| castle_characters | Flick, Pip, Tock (shared art) and the Castle Dragon |
-| castle_effects | Stars, particles, fire, ripples, light overlay, portal |
-| castle_story | Dialogue panel (typewriter, portraits) |
-| castle_interactions | Hit tests, hover tag, hints, toast, Back button, ending card |
+| chapter3 | Director: phase machine, rooms, camera, events, finale, `Chapter` table |
+| castle_state / castle_layout | State struct, coordinates, clickable object ids |
+| castle_environment | Exterior scenery and the final terrace |
+| castle_objects | Castle (leaning/floating towers), bell, bird, drawbridge, fragment/page/symbol props |
+| castle_rooms | Hall, Library, Tower, memory scene, all hidden interactions |
+| castle_puzzles | The three puzzles and the final symbol sequence, hints |
+| castle_characters | Flick, Pip, Tock (shared art) and the Mysterious Dragon |
+| castle_effects | Stars, particles, swirls, dust, flames, light overlay |
+| castle_dialogue / castle_story | All lines (story scenes + banter) and the dialogue panel |
+| castle_interactions | Hover tag, hint pill, toast, hint button, fragment counter, Back button, ending card |

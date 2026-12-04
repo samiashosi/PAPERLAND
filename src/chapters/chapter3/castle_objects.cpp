@@ -13,22 +13,38 @@ using namespace castle;
 
 namespace castle_obj
 {
-static float g_t = 0.0f, g_flutter = 0.0f, g_bridgeShake = 0.0f, g_chestShake = 0.0f;
+static float g_t = 0.0f, g_flutter = 0.0f, g_bridgeShake = 0.0f;
 static float g_flagWave[FLAG_COUNT];
+static float g_towerAnim = -1.0f, g_towerDone = 0.0f;       // castle tower that moves
+static float g_bellAng = 0.0f, g_bellVel = 0.0f, g_bellGlow = 0.0f;
+static float g_eyes[WINDOW_COUNT];
+static float g_bird = -1.0f;                                  // tiny bird popping out of the tower
 
-void init() { g_t = 0; g_flutter = g_bridgeShake = g_chestShake = 0; for (int i = 0; i < FLAG_COUNT; i++) g_flagWave[i] = 0; }
+void init()
+{
+    g_t = 0; g_flutter = g_bridgeShake = 0; for (int i = 0; i < FLAG_COUNT; i++) g_flagWave[i] = 0;
+    g_towerAnim = -1; g_towerDone = 0; g_bellAng = g_bellVel = g_bellGlow = 0; g_bird = -1;
+    for (int i = 0; i < WINDOW_COUNT; i++) g_eyes[i] = 0;
+}
 void update(float dt)
 {
     g_t += dt;
     g_flutter -= dt * 0.8f; if (g_flutter < 0) g_flutter = 0;
     g_bridgeShake -= dt * 1.6f; if (g_bridgeShake < 0) g_bridgeShake = 0;
-    g_chestShake -= dt * 1.6f; if (g_chestShake < 0) g_chestShake = 0;
+    if (g_towerAnim >= 0) { g_towerAnim += dt / 2.4f; if (g_towerAnim >= 1.0f) { g_towerAnim = -1; g_towerDone = 1; } }
+    // bell: damped pendulum
+    g_bellVel += -g_bellAng * 55.0f * dt; g_bellVel *= std::exp(-1.5f * dt); g_bellAng += g_bellVel * dt * 28.0f;
+    g_bellGlow = std::max(0.0f, g_bellGlow - dt * 1.4f);
+    for (int i = 0; i < WINDOW_COUNT; i++) if (g_eyes[i] > 0) g_eyes[i] = std::max(0.0f, g_eyes[i] - dt);
+    if (g_bird >= 0) { g_bird += dt; if (g_bird > 2.4f) g_bird = -1; }
 }
 void flagFlutter(float a) { g_flutter = clampf(g_flutter + a, 0.0f, 2.0f); }
 void bridgePoke() { g_bridgeShake = 1.0f; }
-void chestPoke() { g_chestShake = 1.0f; }
-float chestTopX() { return CHEST_X; }
-float chestTopY() { return CHEST_Y + 52.0f; }
+void moveTower() { if (g_towerAnim < 0) g_towerAnim = 0; }
+void ringBell() { g_bellVel = 2.2f; g_bellGlow = 1.0f; }
+void windowEyes(int i) { if (i >= 0 && i < WINDOW_COUNT) g_eyes[i] = 1.4f; }
+void birdPop() { if (g_bird < 0) g_bird = 0; }
+float bellSwing() { return g_bellAng; }
 
 static bool popAbs(float x, float base, float amt)
 {
@@ -83,7 +99,9 @@ static void cone(float cx, float baseY, float halfW, float h, const Col& c)
 static float winLit(int i)
 {
     float aw = st().awaken;
-    return clamp01((aw - 0.65f * i / (WINDOW_COUNT - 1)) / 0.35f);
+    float awake = clamp01((aw - 0.65f * i / (WINDOW_COUNT - 1)) / 0.35f);
+    float dim = 0.40f + 0.18f * std::sin(g_t * 1.3f + i * 1.9f);          // the castle's windows glow softly even before the magic
+    return std::max(awake, dim);
 }
 static void window(int i, float a)
 {
@@ -98,6 +116,15 @@ static void window(int i, float a)
     line(x, y - hh, x, y + hh, 1.2f, withA(stone(0.7f), a));
     line(x - hw, y, x + hw, y, 1.2f, withA(stone(0.7f), a));
     if (lit > 0.01f) glow(x, y, 20 + 10 * std::sin(g_t * 3 + i), Col(1.0f, 0.85f, 0.4f, 0.45f * lit * a));
+    float ey = g_eyes[i];
+    if (ey > 0)
+    {
+        float k = ey > 1.2f ? (1.4f - ey) / 0.2f : (ey < 0.25f ? ey / 0.25f : 1.0f);
+        float lk = std::sin(g_t * 5.0f) * 1.2f;
+        rect(x - hw, y - hh, x + hw, y + hh - hw, Col(0.05f, 0.03f, 0.10f, 0.9f * k));
+        circle(x - hw * 0.45f, y + 2, hw * 0.42f + 1, Col(1.0f, 1.0f, 0.9f, k)); circle(x + hw * 0.45f, y + 2, hw * 0.42f + 1, Col(1.0f, 1.0f, 0.9f, k));
+        circle(x - hw * 0.45f + lk, y + 2, hw * 0.2f, Col(0.1f, 0.05f, 0.15f, k)); circle(x + hw * 0.45f + lk, y + 2, hw * 0.2f, Col(0.1f, 0.05f, 0.15f, k));
+    }
 }
 
 // ---------- parts ----------
@@ -157,11 +184,25 @@ void drawCastle()
     // ---- far towers + side walls (stage: walls)
     if (popAbs(CX, WALL_Y, aWall))
     {
+        float e = g_towerAnim >= 0 ? smooth(g_towerAnim) : g_towerDone;
+        float pulse = g_towerAnim >= 0 ? std::sin(g_towerAnim * PI) : 0.0f;
+        float tfm = 1.0f - st().transform;                  // the towers unfold and settle when the castle remembers
         for (int s = 0; s < 2; s++)
         {
             float tx = FAR_TOWER_X[s];
+            float lean = 0, lift = 0, xo = 0;
+            if (s == 0) lean = lerp(7.0f, -6.0f, e) + std::sin(g_t * 0.9f) * 0.8f + pulse * 5.0f;        // the tower that leans sideways
+            else { lift = 12.0f + 26.0f * pulse + 8.0f * e + std::sin(g_t * 1.4f) * 3.0f; xo = 16.0f * pulse; }   // the tower that floats above the walls
+            if (s == 1) // little stones drifting in the gap
+                for (int q = 0; q < 4; q++) rect(tx - 30 + q * 20, WALL_Y + 4 + lift * 0.5f + std::sin(g_t * 2 + q) * 3, tx - 24 + q * 20, WALL_Y + 10 + lift * 0.5f + std::sin(g_t * 2 + q) * 3, stone(0.8f));
+            lean *= tfm; lift *= tfm; xo *= tfm;
+            glPushMatrix();
+            glTranslatef(tx + xo, WALL_Y + lift, 0); glRotatef(lean, 0, 0, 1); glTranslatef(-tx, -WALL_Y, 0);
             tower(tx, 52, WALL_Y, 340, 1.0f);
             cone(tx, 346, 36, 66, s ? Col(0.30f, 0.62f, 0.66f) : Col(0.34f, 0.66f, 0.64f));
+            window(s ? 13 : 12, 1.0f);
+            flag(s ? 4 : 3, 1.0f);
+            glPopMatrix();
         }
         // curtain walls
         float xs[2][2] = { { 258, 412 }, { 588, 742 } };
@@ -232,13 +273,14 @@ void drawCastle()
     float aWin = clamp01(aKeep * 0.5f + aFront * 0.5f);
     for (int i = 1; i < WINDOW_COUNT; i++)
     {
+        if (i == 12 || i == 13) continue;                       // drawn with their (moving) towers
         float wa = (i < 3 || i == 5 || i == 14 || i == 15 || i == 12 || i == 13) ? aWall : aWin;
         if (i == 10 || i == 11) wa = aBack;
         if (wa > 0.7f) window(i, 1.0f);
     }
     // ---- flags
     if (aRoof > 0.7f)
-        for (int i = 0; i < FLAG_COUNT; i++) flag(i, 1.0f);
+        for (int i = 0; i < 3; i++) flag(i, 1.0f);
 
     // ---- gate arch + gate interior (the bridge covers it when raised)
     if (aGate > 0.001f && popAbs(CX, WALL_Y, aGate))
@@ -324,65 +366,136 @@ void drawBridge()
     endPopUp();
 }
 
-// ---------- chest ----------
-void drawChest()
+// ---------- the castle bell ----------
+void drawBell()
 {
-    float rv = smooth(st().chestReveal);
-    if (rv <= 0.01f) return;
-    float open = easeOutCubic(clamp01(st().chestOpen));
-    float sh = std::sin(g_t * 38.0f) * 3.0f * g_chestShake * g_chestShake;
-    float x = CHEST_X + sh, y = CHEST_Y + 6 * (1 - rv);
-    float s = 1.25f * (0.4f + 0.6f * rv);
-    // glow on the ground
-    if (rv > 0.5f) glow(CHEST_X, CHEST_Y + 14, 70 + 60 * open, Col(1.0f, 0.85f, 0.35f, 0.14f + 0.20f * open));
-    glPushMatrix();
-    glTranslatef(x, y, 0);
-    glScalef(s, s, 1);
-    ellipse(0, -2, 38, 6, Col(0, 0, 0, 0.25f));
-    Col wood(0.55f, 0.34f, 0.22f), gold(1.0f, 0.82f, 0.28f);
-    // body
+    float a = stage(st().unfold, 0.78f, 0.90f);
+    if (a <= 0.001f) return;
+    if (!popAbs(BELL_X, BANK_Y, a)) return;
+    Col wood(0.50f, 0.33f, 0.22f), gold(1.0f, 0.82f, 0.28f);
+    float px1 = BELL_X - 30, px2 = BELL_X + 30;
     paperShadow(2, -2, 0.25f);
-    roundRect(-32, 0, 32, 30, 4, wood);
+    rect(px1 - 4, BANK_Y, px1 + 4, BELL_Y + 52, wood); rect(px2 - 4, BANK_Y, px2 + 4, BELL_Y + 52, wood);
+    rect(px1 - 8, BELL_Y + 44, px2 + 8, BELL_Y + 54, shade(wood, 1.1f));
+    tri(px1 - 12, BELL_Y + 54, px2 + 12, BELL_Y + 54, BELL_X, BELL_Y + 78, Col(0.62f, 0.30f, 0.30f));
     noShadow();
-    for (int j = 0; j < 4; j++) line(-30, 6 + j * 7, 30, 6 + j * 7, 1.0f, shade(wood, 0.7f));
-    rect(-32, 0, -24, 30, gold); rect(24, 0, 32, 30, gold);
-    rect(-32, 12, 32, 17, withA(gold, 0.9f));
-    // inner glow rising from the box
-    if (open > 0.02f)
-    {
-        rect(-28, 26, 28, 30, Col(1.0f, 0.88f, 0.4f));
-        glow(0, 34, 52, Col(1.0f, 0.88f, 0.4f, 0.45f * open));
-        for (int r = 0; r < 7; r++)
-        {
-            float an = 1.57f + (r - 3) * 0.28f + std::sin(g_t * 2 + r) * 0.05f;
-            line(0, 30, std::cos(an) * 90 * open, 30 + std::sin(an) * 90 * open, 3.0f, Col(1.0f, 0.9f, 0.5f, 0.25f * open));
-        }
-    }
-    // lid: pivots on the left hinge
+    line(px1, BANK_Y + 14, px1 + 18, BELL_Y + 42, 3, shade(wood, 0.8f)); line(px2, BANK_Y + 14, px2 - 18, BELL_Y + 42, 3, shade(wood, 0.8f));
     glPushMatrix();
-    glTranslatef(-30, 30, 0);
-    glRotatef(open * 105.0f, 0, 0, 1);
-    glTranslatef(30, -30, 0);
-    dome(0, 30, 32, 16, wood);
-    rect(-32, 30, 32, 33, shade(wood, 0.8f));
-    rect(-32, 30, -24, 40, gold); rect(24, 30, 32, 40, gold);
-    line(-26, 36, 26, 36, 1.0f, withA(shade(wood, 0.6f), 0.7f));
+    glTranslatef(BELL_X, BELL_Y + 44, 0); glRotatef(g_bellAng * 22.0f, 0, 0, 1);
+    line(0, 0, 0, -8, 3, shade(wood, 0.7f));
+    if (g_bellGlow > 0) glow(0, -30, 46, Col(1.0f, 0.9f, 0.5f, 0.45f * g_bellGlow));
+    dome(0, -38, 19, 28, gold);
+    rect(-21, -42, 21, -36, shade(gold, 0.85f));
+    ellipse(0, -36, 23, 4, shade(gold, 0.75f));
+    circle(0, -44, 5.5f, shade(gold, 0.6f));
+    ellipse(-6, -24, 4, 11, withA(Col(1, 1, 0.85f), 0.5f));
     glPopMatrix();
-    // lock
-    if (open < 0.5f)
-    {
-        roundRect(-6, 18, 6, 32, 2, gold);
-        circle(0, 25, 2.2f, Col(0.3f, 0.2f, 0.1f));
-    }
+    endPopUp();
+}
+
+// ---------- the tiny bird that pops out of the tower ----------
+void drawBird()
+{
+    if (g_bird < 0) return;
+    float up = g_bird < 0.4f ? g_bird / 0.4f : (g_bird > 2.0f ? (2.4f - g_bird) / 0.4f : 1.0f);
+    float shake = (g_bird > 0.5f && g_bird < 1.9f) ? std::sin(g_bird * 22.0f) * 14.0f : 0.0f;
+    float x = 500, y = 345 + 18 * up;
+    glPushMatrix(); glTranslatef(x, y, 0); glScalef(1.5f, 1.5f * up, 1);
+    ellipse(0, -2, 9, 8, Col(0.40f, 0.68f, 0.95f));
+    glPushMatrix(); glTranslatef(0, 6, 0); glRotatef(shake, 0, 0, 1);
+    circle(0, 4, 7, Col(0.45f, 0.74f, 1.0f));
+    tri(6, 4, 12, 2, 6, 0, Col(1.0f, 0.7f, 0.2f));
+    circle(2.5f, 6, 1.6f, Col(0.1f, 0.1f, 0.2f));
+    tri(-3, 10, 0, 16, 2, 10, Col(0.3f, 0.55f, 0.9f));
+    glPopMatrix();
     glPopMatrix();
 }
 
 // ---------- hit tests ----------
 bool bridgeHit(float x, float y) { return x > CX - 55 && x < CX + 55 && y > 170 && y < 330; }
-bool chestHit(float x, float y)
-{
-    if (st().chestReveal < 0.5f) return false;
-    return inRect(x, y, CHEST_X - 46, CHEST_Y - 6, CHEST_X + 46, CHEST_Y + 54);
-}
+bool bellHit(float x, float y) { return inRect(x, y, BELL_X - 30, BANK_Y, BELL_X + 30, BELL_Y + 70); }
 bool castleHit(float x, float y) { return inRect(x, y, 255, WALL_Y, 745, 470) && !bridgeHit(x, y); }
+int windowHit(float x, float y)
+{
+    for (int i = 1; i < WINDOW_COUNT; i++)
+    {
+        float wx, wy, w, h; windowPos(i, wx, wy, w, h);
+        if (i == 13) wy += 12.0f * 0 + 0;
+        if (inRect(x, y, wx - w / 2 - 6, wy - h / 2 - 6, wx + w / 2 + 6, wy + h / 2 + 6)) return i;
+    }
+    return -1;
+}
+
+// ---------- story props ----------
+void drawFragment(float x, float y, float s, float rot, float glowA)
+{
+    if (glowA > 0) glow(x, y, 46 * s, Col(1.0f, 0.88f, 0.45f, 0.5f * glowA));
+    glPushMatrix(); glTranslatef(x, y, 0); glRotatef(rot, 0, 0, 1); glScalef(s, s, 1);
+    paperShadow(2, -2, 0.3f);
+    float p[] = { -13, -18, 12, -17, 15, -5, 11, 4, 14, 17, -12, 18, -15, 6, -11, -4 };
+    poly(p, 8, Col(1.0f, 0.95f, 0.78f));
+    noShadow();
+    for (int i = 0; i < 5; i++) line(-9, 11 - i * 6.5f, 9 - (i % 2) * 4, 11 - i * 6.5f, 1.4f, Col(0.55f, 0.38f, 0.2f, 0.7f));
+    star(0, 0, 4, 1.8f, 5, g_t * 40, Col(1.0f, 0.78f, 0.25f, 0.9f));
+    glPopMatrix();
+}
+
+void drawStoryPage(float cx, float cy, float s, float fill, float glowA, bool blankEnd)
+{
+    glow(cx, cy, 190 * s, Col(1.0f, 0.9f, 0.55f, 0.45f * glowA));
+    glow(cx, cy, 120 * s, Col(1.0f, 0.97f, 0.85f, 0.4f * glowA));
+    glPushMatrix(); glTranslatef(cx, cy, 0); glScalef(s, s, 1);
+    paperShadow(4, -4, 0.3f);
+    roundRect(-82, -105, 82, 105, 6, Col(1.0f, 0.96f, 0.82f));
+    noShadow();
+    ring(0, 0, 0, 0, Col(0, 0, 0, 0));
+    rect(-72, -95, 72, 95, Col(0.99f, 0.92f, 0.72f));
+    // inked castle illustration
+    Col ink = mix(Col(0.55f, 0.45f, 0.35f), Col(0.55f, 0.35f, 0.75f), clamp01(fill));
+    rect(-52, -60, 52, -10, withA(ink, 0.9f));
+    rect(-64, -60, -40, 20, withA(ink, 0.9f));
+    tri(-70, 20, -34, 20, -52, 56, Col(0.85f, 0.40f, 0.60f, 0.35f + 0.65f * fill));
+    rect(40, -60, 64, 10, withA(ink, 0.9f));
+    tri(34, 10, 70, 10, 52, 46, Col(0.60f, 0.42f, 0.90f, 0.35f + 0.65f * fill));
+    rect(-12, -60, 12, 0, shade(ink, 0.8f));
+    tri(-22, 0, 22, 0, 0, 48, Col(0.96f, 0.76f, 0.28f, 0.35f + 0.65f * fill));
+    dome(0, -60, 10, 18, Col(0.20f, 0.12f, 0.25f));
+    if (blankEnd && fill < 1.0f)
+    {
+        // the missing ending: a pale blank corner with a dashed outline
+        rect(8, -92, 70, -64, Col(1.0f, 0.99f, 0.93f));
+        for (int i = 0; i < 8; i++) { line(8 + i * 8.0f, -92, 12 + i * 8.0f, -92, 1.4f, Col(0.6f, 0.45f, 0.3f)); line(8 + i * 8.0f, -64, 12 + i * 8.0f, -64, 1.4f, Col(0.6f, 0.45f, 0.3f)); }
+        textCentered(39, -84, "?", GLUT_BITMAP_TIMES_ROMAN_24, Col(0.6f, 0.45f, 0.3f, 0.7f));
+    }
+    else if (fill >= 1.0f)
+        for (int i = 0; i < 5; i++) star(-40 + i * 20, -78, 5, 2, 5, g_t * 50 + i * 20, Col(1.0f, 0.85f, 0.3f));
+    glPopMatrix();
+}
+
+void drawSymbol(int which, float x, float y, float r, float glowA, bool lit)
+{
+    float pulse = 1.0f + 0.05f * std::sin(g_t * 3 + which);
+    if (glowA > 0 || lit) glow(x, y, r * 2.4f * pulse, Col(1.0f, 0.85f, 0.45f, 0.30f + 0.35f * (lit ? 1.0f : glowA)));
+    circle(x, y, r + 5, Col(0.55f, 0.40f, 0.28f));
+    circle(x, y, r, lit ? Col(1.0f, 0.95f, 0.78f) : Col(0.93f, 0.88f, 0.78f));
+    glPushMatrix(); glTranslatef(x, y, 0); glScalef(r / 34.0f * pulse, r / 34.0f * pulse, 1);
+    float a = lit ? 1.0f : 0.78f;
+    if (which == 0)                                    // brave heart
+    {
+        Col c(0.92f, 0.22f, 0.32f, a);
+        circle(-9, 7, 11, c); circle(9, 7, 11, c); tri(-19, 3, 19, 3, 0, -22, c);
+        circle(-11, 11, 3.5f, Col(1, 1, 1, 0.6f * a));
+    }
+    else if (which == 1)                               // blooming flower
+    {
+        for (int i = 0; i < 6; i++) { float an = i * 1.047f + g_t * 0.3f; circle(std::cos(an) * 11, 4 + std::sin(an) * 11, 8, Col(1.0f, 0.55f, 0.75f, a)); }
+        circle(0, 4, 7, Col(1.0f, 0.88f, 0.3f, a)); line(0, -3, 0, -22, 3, Col(0.3f, 0.65f, 0.35f, a));
+    }
+    else                                               // golden key
+    {
+        Col c(0.95f, 0.72f, 0.18f, a);
+        ring(0, 9, 6, 12, c); rect(-2.5f, -20, 2.5f, 4, c); rect(2, -20, 10, -15, c); rect(2, -11, 8, -7, c);
+    }
+    glPopMatrix();
+}
 }

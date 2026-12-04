@@ -25,10 +25,12 @@ namespace game
     void specialKey(int key);
     bool backButtonHit(float x, float y);
     bool isComplete();
+    bool chapterUnlocked(int number);   // every run starts locked: Chapter 1 opens when the story is started, each next one when the previous is finished
     bool chapterCompleted(int number);  // 1..4: finished at least once this session (unlocks the next chapter)
     // START button: play Chapter 1, then offer to continue to Chapter 2 (a prompt drawn by core, not by Chapter 1)
     void beginSequence(bool on);
     bool promptActive();
+    bool promptPending();      // START sequence: the "continue to next chapter?" question is coming (or showing)
     void drawPrompt();
     bool promptClick(float x, float y);
     bool escape();                      // true if the active chapter consumed ESC

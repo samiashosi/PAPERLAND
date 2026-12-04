@@ -16,21 +16,19 @@ namespace castle_env
 {
 static float g_t = 0.0f, g_wind = 0.0f;
 static float g_pineShake[10], g_flower[40], g_tuft[24], g_cloudVel[4], g_cloudExtra[4];
-static float g_rocks = 0.0f;
 static const float XL = -320.0f, XR = 1320.0f;      // draw wide so the camera can pull back
 
 static void dec(float& v, float dt, float rate) { if (v > 0) { v -= dt * rate; if (v < 0) v = 0; } }
 
 void init()
 {
-    g_t = g_wind = 0; g_rocks = 0;
+    g_t = g_wind = 0;
     for (int i = 0; i < 10; i++) g_pineShake[i] = 0;
     for (int i = 0; i < 40; i++) g_flower[i] = 0;
     for (int i = 0; i < 24; i++) g_tuft[i] = 0;
     for (int i = 0; i < 4; i++) { g_cloudVel[i] = 0; g_cloudExtra[i] = 0; }
 }
 
-float rockSlide() { return g_rocks; }
 
 void update(float dt)
 {
@@ -39,8 +37,6 @@ void update(float dt)
     for (int i = 0; i < 40; i++) dec(g_flower[i], dt, 1.1f);
     for (int i = 0; i < 24; i++) dec(g_tuft[i], dt, 1.4f);
     for (int i = 0; i < 4; i++) { g_cloudExtra[i] += g_cloudVel[i] * dt; g_cloudVel[i] *= std::exp(-1.3f * dt); }
-    float target = st().chestReveal;
-    g_rocks += (target - g_rocks) * clamp01(dt * 4.0f);
 }
 
 // pop-up that keeps absolute drawing coordinates (scales about the base point)
@@ -253,18 +249,17 @@ static void rockShape(float x, float y, float s, float rot, const Col& c)
     glPopMatrix();
 }
 
-void drawRocksAndChestCover()
+void drawRocks()
 {
     float u = st().unfold;
     float a = stage(u, 0.86f, 0.98f);
     if (a <= 0.001f) return;
     float k = lightK();
     Col rock = mix(Col(0.42f, 0.40f, 0.52f), Col(0.58f, 0.56f, 0.66f), k);
-    float sl = g_rocks;
     // the cover rocks slide apart when Tock notices the chest
-    rockShape(CHEST_X - 20 - 55 * sl, CHEST_Y - 4, 1.25f * a, -6 - 30 * sl, rock);
-    rockShape(CHEST_X + 26 + 60 * sl, CHEST_Y - 8, 1.1f * a, 8 + 28 * sl, shade(rock, 0.92f));
-    rockShape(CHEST_X + 2, CHEST_Y - 16 - 4 * sl, 0.95f * a, 2, shade(rock, 1.08f));
+    rockShape(800, 128, 1.25f * a, -6, rock);
+    rockShape(870, 124, 1.1f * a, 8, shade(rock, 0.92f));
+    rockShape(836, 116, 0.95f * a, 2, shade(rock, 1.08f));
     // a few more rocks around the scene
     rockShape(120, 112, 0.8f * a, 5, rock); rockShape(260, 104, 0.55f * a, -8, shade(rock, 0.9f));
     rockShape(700, 108, 0.65f * a, 12, shade(rock, 1.05f)); rockShape(920, 118, 0.7f * a, -4, rock);
@@ -297,15 +292,53 @@ void drawForeground()
         if (x > 780 && x < 900 && y > 120) continue;                       // keep the chest area clear
         float wg = g_flower[i];
         float sw = std::sin(g_wind * 1.5f + i * 0.9f) * 2.5f + std::sin(g_t * 22.0f + i) * 7.0f * wg * wg;
-        float hx = x + sw, hy = y + 20 * a + std::sin(wg * PI) * 5.0f;
+        float bl = st().transform;
+        float hx = x + sw, hy = y + 20 * a + std::sin(wg * PI) * 5.0f + 16.0f * bl;
         line(x, y, hx, hy - 3, 1.6f, Col(0.25f, 0.55f, 0.35f));
         for (int p = 0; p < 5; p++)
         {
             float an = p * 1.2566f + g_t * 0.2f * (wg > 0 ? 6.0f : 1.0f);
-            circle(hx + std::cos(an) * 4.5f * a, hy + std::sin(an) * 4.5f * a, 3.2f * a, fc[i % 5]);
+            circle(hx + std::cos(an) * 4.5f * a * (1 + bl), hy + std::sin(an) * 4.5f * a * (1 + bl), 3.2f * a * (1 + 0.8f * bl), fc[i % 5]);
         }
-        circle(hx, hy, 2.4f * a, Col(1.0f, 0.88f, 0.4f));
+        circle(hx, hy, 2.4f * a * (1 + 0.6f * bl), Col(1.0f, 0.88f, 0.4f));
+        if (bl > 0.1f) glow(hx, hy, 12 + 10 * bl, withA(fc[i % 5], 0.3f * bl));
         if (a > 0.9f && wg > 0.2f) glow(hx, hy, 14, withA(fc[i % 5], 0.35f * wg));
+    }
+}
+
+void drawTerrace()
+{
+    float k = lightK();
+    // distant rooftops and spires of the castle, lit from within
+    for (int i = 0; i < 9; i++)
+    {
+        float x = -60 + i * 130 + (i % 2) * 28, w = 34 + (i * 13) % 22, h = 110 + (i * 47) % 90;
+        Col wall = mix(Col(0.20f, 0.16f, 0.36f), Col(0.34f, 0.28f, 0.52f), k);
+        rect(x - w, 150, x + w, 150 + h, wall);
+        tri(x - w - 8, 150 + h, x + w + 8, 150 + h, x, 150 + h + 80, shade(wall, 1.25f));
+        for (int j = 0; j < 3; j++)
+            rect(x - 5, 180 + j * 34, x + 5, 196 + j * 34, Col(1.0f, 0.86f, 0.45f, 0.5f + 0.4f * std::sin(g_t * 1.5f + i + j)));
+    }
+    // stone terrace floor
+    Col st1 = mix(Col(0.46f, 0.42f, 0.56f), Col(0.66f, 0.60f, 0.72f), k);
+    rectGrad(XL, -100, XR, 205, shade(st1, 0.8f), st1);
+    for (int r = 0; r < 4; r++)
+        for (float x = XL + (r % 2) * 45; x < XR; x += 90)
+            line(x, 100 + r * 26, x + 90, 100 + r * 26, 1.4f, withA(shade(st1, 0.6f), 0.5f)),
+            line(x, 100 + r * 26, x, 126 + r * 26, 1.4f, withA(shade(st1, 0.6f), 0.5f));
+    // parapet wall with merlons
+    rectGrad(XL, 205, XR, 262, shade(st1, 1.05f), shade(st1, 0.85f));
+    for (float x = XL; x < XR; x += 52) rect(x + 6, 262, x + 38, 286, shade(st1, 0.95f));
+    for (float x = XL; x < XR; x += 52) line(x, 205, x, 262, 1.4f, withA(shade(st1, 0.6f), 0.5f));
+    rect(XL, 200, XR, 208, shade(st1, 0.7f));
+    // two torches
+    for (int i = 0; i < 2; i++)
+    {
+        float tx = i ? 120 : 880;
+        rect(tx - 3, 230, tx + 3, 300, Col(0.35f, 0.25f, 0.2f));
+        float fl = std::sin(g_t * 11 + i) * 2;
+        glow(tx, 316, 50, Col(1.0f, 0.7f, 0.3f, 0.35f));
+        ellipse(tx + fl * 0.4f, 312, 7, 12 + fl, Col(1.0f, 0.6f, 0.2f)); ellipse(tx, 311, 3.5f, 7, Col(1.0f, 0.9f, 0.5f));
     }
 }
 
